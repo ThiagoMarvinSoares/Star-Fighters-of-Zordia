@@ -164,12 +164,13 @@ canvas{display:block;cursor:crosshair}
 #fps{position:fixed;top:8px;right:10px;font:13px monospace;color:#9fc;pointer-events:none;transform:scale(var(--ui,1));transform-origin:top right}
 /* botão do inventário/hangar, à direita da barra de atalhos */
 /* --ui = tamanho da interface (main.ts): tudo que é fixo na tela cresce a partir do canto onde está preso */
-#bag{position:fixed;left:calc(50% + 271px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
+/* ao lado da barra de atalhos (#hotbar): metade dela = (12 casas de 46px + 11 vãos de 6px + 14px antes das fixas) / 2 = 316px; mais 14px de folga */
+#bag{position:fixed;left:calc(50% + 330px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
 #bag:hover{border-color:#6cf}
 #bag svg{width:26px;height:26px;fill:none;stroke:#9fd8ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #bag span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
 /* botão do menu de missões, à direita do botão do inventário */
-#questsbtn{position:fixed;left:calc(50% + 323px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
+#questsbtn{position:fixed;left:calc(50% + 382px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
 #questsbtn:hover{border-color:#ffd45a}
 #questsbtn svg{width:24px;height:24px;fill:none;stroke:#ffd45a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #questsbtn span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
