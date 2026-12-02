@@ -40,6 +40,14 @@ export const ENEMY_MISSILE = {cd: 4, warn: 1, speed: 1500, mult: 2.5, reach: 0, 
                               rage: {warn: .5, cd: 2.5},
                               /** o risco pulsa uma vez a cada pulse segundos: num aviso de 1 s, duas vezes; furioso, uma */
                               pulse: .5};
+/** Flare (tecla F): solta iscas quentes; todo míssil teleguiado a até reach da nave, voando ou ainda no aviso, perde a
+ *  trava e sai torto (até veer radianos para um lado), seguindo reto dali em diante. Não faz nada contra os outros
+ *  mísseis. Recarga de cd segundos. */
+export const FLARE = {cd: 15, reach: 1500, veer: 1};
+/** Esquiva (tecla Shift): por time segundos, tiros e mísseis passam pela nave sem causar dano. A nave dá um impulso de
+ *  dash unidades em dashTime segundos (forte no começo, freando no fim) para onde o piloto a guia (o mouse; sem ele, o
+ *  destino da nave) e gira uma volta no próprio eixo para aquele lado. Recarga de cd segundos. */
+export const DODGE = {cd: 6, time: .5, dash: 240, dashTime: .3};
 /** raio de um portal: encostar nele leva a nave para outro mapa */
 export const PORTAL_R = 70;
 /** Até onde um inimigo se afasta do ponto onde nasceu, vagando ou perseguindo. Passando disso ele desiste, se recupera
@@ -220,13 +228,15 @@ export const SLOT_ONE: Record<ModType, string> = {laser: 'arma', shield: 'escudo
 // Os quatro primeiros caem rápido, para o combate do dia a dia ser ágil; os Dreadnoughts é que são a luta demorada.
 // key = modelo 3D (as variantes Alfa, Elite e Prime usam o mesmo modelo, maior). A recompensa cresce menos que a
 // vida: inimigo forte paga mais no total, mas um pouco menos por ponto de vida.
+// Mísseis pelo nível: o Raider só lança o reto; o Raider Elite e o Dreadnought alternam reto e teleguiado (o que o flare
+// desvia); o Dreadnought Prime soma o leque. O dano de cada míssil é o do inimigo vezes ENEMY_MISSILE.mult.
 export const ENEMIES: EnemyDef[] = [
   {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 120,  r: 14, color: '#ff8844', aggro: false, organic: true},
   {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 260,  r: 19, color: '#ffbb44', aggro: false, organic: true},
   {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 550,  r: 20, color: '#ff4444', aggro: true, missile: true},
-  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', aggro: true, missile: true},
-  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', aggro: true, missile: true, range: 650, leash: 2200, sight: 2000},
-  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300},
+  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', aggro: true, missile: true, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
 ];
 // Chefe: um só no mapa dele, rondando um ponto fixo; volta depois de destruído (posição e tempo ficam no mapa, em MAPS).
 // Fica fora de ENEMIES: não nasce por sorteio nem entra na conta de renda do teste de economia. É o objetivo de fim de
@@ -242,11 +252,16 @@ export const PICKUP_R = 60;
 // Drone Elite: só nas Rotas Silenciosas, entre o Drone Alfa e o Raider. Fica fora de ENEMIES, como o chefe: não nasce
 // em Outer Space nem entra nas contas de balanceamento de lá. Conta como 'drone' nos objetivos de missão.
 export const DRONE_ELITE: EnemyDef = {key: 'drone', name: 'Drone Elite', hp: 600, sh: 300, dmg: 32, speed: 190, reward: 400, r: 22, color: '#ffe066', aggro: false, organic: true};
-// Ferrão: o lacaio básico da Poliveira. Nave fina e comprida, de casco escuro. Ainda NÃO está no jogo: não entra em
-// nenhum mapa (MAPS) nem em ENEMIES. Os números são provisórios, na faixa do Raider; acerte ao pôr no jogo.
-export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 900, sh: 500, dmg: 50, speed: 230, reward: 600, r: 22, color: '#c86bff', aggro: true};
-// Fúria: a nave da Poliveira. Casco em losango com asas soltas, flutuando em volta. Também ainda NÃO está no jogo;
-// números provisórios, de chefe (acima do Leviatã), para quando ela entrar.
+// Drone do enxame (HAPPENINGS.swarm): um Drone Alfa que ataca quem chega perto. Nasce só no evento, fora de ENEMIES e
+// das cotas do mapa. Conta como 'drone' nos objetivos de missão.
+export const SWARM: EnemyDef = {...ENEMIES[1], name: 'Drone do Enxame', aggro: true};
+// Ferrão: o lacaio básico da Poliveira. Nave fina e comprida, de casco escuro. Só no setor dela (MAPS.poliveira); fica
+// fora de ENEMIES, como o chefe. É o degrau depois do Dreadnought Prime: um pouco menos de vida, mais dano e bem mais
+// rápido, e insiste na perseguição como os Dreadnoughts. Sem mísseis. Uma tier 5 com tudo Mk3 leva uns 8 s em cada um e
+// aguenta uns 9 seguidos; rende uns 30% a mais por minuto que o Prime. Números provisórios, até a fase 2 ter itens.
+export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 14000, sh: 10000, dmg: 480, speed: 230, reward: 5600, r: 22, color: '#c86bff', aggro: true, leash: 2200, sight: 2000};
+// Fúria: a nave da Poliveira. Casco em losango com asas soltas, flutuando em volta. No jogo, só no evento do setor
+// (HAPPENINGS.furia, que troca vida, dano e velocidade); os números daqui são provisórios, de chefe, para quando for lutável.
 export const FURIA: EnemyDef = {key: 'furia', name: 'Fúria', hp: 120000, sh: 40000, dmg: 500, speed: 60, reward: 60000, r: 140, color: '#ff4d6d', aggro: true, range: 750, missile: true, attacks: ['line', 'cone', 'homing'], enrage: true};
 export const BOSS: EnemyDef = {key: 'boss', name: 'Leviatã', hp: 131000, sh: 29000, dmg: 560, speed: 45, reward: 64000, r: 120, color: '#7dff6a', aggro: true, organic: true, range: 700, missile: true, attacks: ['line', 'cone', 'homing', 'burst'], enrage: true};
 
@@ -286,7 +301,7 @@ export const ORE_STACK = 50;
 // ---------- mapas ----------
 // Para criar um mapa: some a chave em MapKey, descreva-o em MAPS e ligue-o a outro com um portal de cada lado.
 // Só o mapa em que o jogador está existe na simulação: ao sair, ele é descartado, e ao voltar é repovoado do zero.
-export type MapKey = 'outer' | 'silent';
+export type MapKey = 'outer' | 'silent' | 'poliveira';
 export interface MapDef {
   name: string;
   w: number; h: number;
@@ -345,6 +360,42 @@ export const MAPS: Record<MapKey, MapDef> = {
     population: 18, enemies: [DRONE_ELITE, ENEMIES[4], ENEMIES[5]], mix: [8, 6, 4],
     asteroids: 8, ores: ['cyan', 'blue'],
     boss: {def: BOSS, x: 8200, y: 5300, respawn: 300}, // no canto oposto à chegada
-    portals: [{x: 420, y: 420, to: 'outer', tx: 900, ty: 5150}],
+    // o segundo portal, no fundo do mapa e fora do alcance do Leviatã, leva ao setor da Poliveira. O primeiro tem de
+    // continuar sendo o de Outer Space (a história de Wuthering Heights usa portals[0]).
+    portals: [{x: 420, y: 420, to: 'outer', tx: 900, ty: 5150}, {x: 8600, y: 4300, to: 'poliveira', tx: 700, ty: 700}],
+  },
+  // O setor da Poliveira: a área depois do Leviatã, só de máquinas. Ferrões espalhados pelo mapa todo, e a Fúria uma vez
+  // por piloto (HAPPENINGS.furia). Nome e fundo provisórios (o fundo é o das Rotas Silenciosas). Um pouco de Safira.
+  poliveira: {
+    name: 'Setor Desconhecido', w: 9000, h: 6000, bg: 'rotas.jpg',
+    spawn: {x: 700, y: 700},
+    population: 20, enemies: [FERRAO],
+    asteroids: 6, ores: ['blue'],
+    portals: [{x: 420, y: 420, to: 'silent', tx: 8300, ty: 4300}],
   },
 };
+
+// ---------- eventos do setor ----------
+// De tempos em tempos, sem missão, acontece algo no mapa: o Fabrício avisa pelo rádio, e um marcador (anel, seta na borda
+// e ponto no minimapa) leva até lá, com o tempo que resta no painel. Um evento por vez, sorteado entre os do mapa em que o
+// piloto está (map de cada um). Sair do mapa encerra o evento em andamento.
+export const HAPPENINGS = {
+  /** segundos até o primeiro (depois de abrir o jogo) e entre o fim de um e o começo do próximo */
+  first: [90, 150], every: [240, 360],
+  /** Enxame: Drones do Enxame juntos, na faixa dos Drones. Destruir todos antes do fim paga o bônus; os que sobram vão
+   *  embora. ponytail: Drones Alfa, fáceis para quem já tem Cruiser; escalar pela nave do piloto se ficar sem graça. */
+  swarm: {map: 'outer' as MapKey, last: 150, count: 8, spread: 160, from: 1600, to: 2600, bonus: 2000},
+  /** Asteroide raro: Safira em Outer Space, maior e mais cheio que os comuns, longe da base. Só é sorteado para quem tem
+   *  um minerador que a tira (Mk3, equipado ou no inventário). Some no fim; o que já foi para o porão fica. */
+  rock: {map: 'outer' as MapKey, last: 120, ore: 'blue' as OreKey, left: 400, r: 60, from: 3000},
+  /** Fúria: no setor da Poliveira, não é sorteada. Ao entrar no setor, o Fabrício começa a captar um sinal estranho, em
+   *  conversas no painel das missões (FURIA_TALKS, em game/missions.ts: cada uma uma vez por visita, quando a nave fica a
+   *  menos de d do canto, com pelo menos gap segundos entre uma e outra; nenhuma manda sair). Quando a nave chega a lair.r do canto inferior direito (lair), a Fúria sai
+   *  de lá caçando o piloto, com a buzina grave (audio.ts, braam). Não dá para vencê-la: a única saída é deixar o setor
+   *  pelo portal, do outro lado do mapa. Anda speed vezes a velocidade da nave do piloto (um pouco mais rápida: a
+   *  distância diminui devagar), e o dano é uma fração dmg da vida da nave por rajada de laser (o míssil, 2,5x), para
+   *  pesar igual em qualquer nave. Sair pelo portal paga o bônus; ser destruído, não. Uma vez por piloto (save.seen):
+   *  depois, nem ela nem as conversas do sinal voltam, e o setor fica só com os Ferrões. r =
+   *  tamanho do modelo (o NPC parado, NPCS.furia, é bem maior). */
+  furia: {map: 'poliveira' as MapKey, lair: {x: 8300, y: 5300, r: 1800}, speed: 1.05, dmg: .07, bonus: 2500, r: 220, gap: 8},
+} as const;

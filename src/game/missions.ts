@@ -415,6 +415,45 @@ export const MISSIONS: Mission[] = [
     reward: {credits: 20000},
   },
 ];
+// ---------- setor da Poliveira: o evento da Fúria (HAPPENINGS.furia, em data.ts; a simulação em sim.ts) ----------
+// Conversas soltas, no painel das missões, sem missão por trás. signals: ao chegar ao setor e conforme a nave se aproxima
+// do canto inferior direito (d = distância até ele), cada uma uma vez por visita; nenhuma manda sair. appear: quando a
+// Fúria sai do canto; só então o piloto ouve que precisa ir embora. escaped: ao deixar o setor pelo portal (o choque, e o
+// que os sensores mostraram). lost: destruído lá dentro. Tudo isso acontece uma vez por piloto (save.seen). Ninguém ainda sabe o que ela é nem de quem é: para eles, é a origem do sinal. Falas sem dono: Fabrício.
+export const FURIA_TALKS: { signals: { d: number; lines: Line[] }[]; appear: Line[]; escaped: Line[]; lost: Line[] } = {
+  signals: [
+    {d: Infinity, lines: [
+      'Piloto, os sensores estão captando uma interferência neste setor. Fraca, repetida, regular demais para ser natural.',
+      ['huedro', 'Regular como, Fabrício?'],
+      'Como uma chamada. Ainda não sei de quem, nem para quem.',
+    ]},
+    {d: 6500, lines: ['A interferência aumenta para o sudeste, no fundo do setor. Não bate com nenhuma assinatura que eu conheça.']},
+    {d: 4000, lines: [
+      'Está mais forte a cada quilômetro. E não está parada: a origem se move.',
+      ['huedro', 'Continue, piloto, mas devagar. E de olho no radar.'],
+    ]},
+  ],
+  appear: [
+    'Contato enorme saindo do fundo do setor, vindo na sua direção. É a origem do sinal.',
+    ['huedro', 'Não enfrente aquilo, piloto. Saia daí pelo portal, agora.'],
+  ],
+  escaped: [
+    'Você saiu do setor. Ela não atravessou o portal atrás de você.',
+    ['huedro', 'Fabrício. O que foi aquilo?'],
+    'Não sei, Comandante.',
+    ['huedro', 'Como assim, não sabe?'],
+    'Não sei. Repassei tudo enquanto o piloto fugia. O casco não bate com nada nos arquivos da Aliança. Não é Dreadnought, não é Raider, e não tem nada de orgânico.',
+    ['huedro', 'Uma nave daquele tamanho, e ninguém nunca registrou?'],
+    'Ou ninguém que a viu de perto voltou para registrar.',
+    ['fabricio', '', 2],
+    'E tem mais uma coisa. O sinal parou no instante em que ela saiu do canto. Como se não precisasse mais chamar ninguém.',
+    ['huedro', '...Quero tudo o que os sensores do piloto gravaram. Cada segundo.'],
+    'Já estou copiando.',
+    ['huedro', 'Piloto, você fez a coisa certa ao sair de lá. Hoje, voltar inteiro já é vitória.'],
+  ],
+  lost: [['huedro', 'Perdemos a sua nave lá dentro. A equipe de resgate a trouxe de volta. O que importa é que você está inteiro.']],
+};
+
 const byId = new Map(MISSIONS.map(m => [m.id, m]));
 export const mission = (id: string) => byId.get(id);
 /** primeira missão de cada sequência, e o nome da sequência no menu de missões */
@@ -497,9 +536,12 @@ export function arrive(map: MapKey, x: number, y: number) {
   }
 }
 
-const own = (ms: Mission, ls: Line[]) => ls.map((l): [Who, string, number] => typeof l === 'string' ? [ms.giver, l, 0] : [l[0], l[1], l[2] ?? 0]);
+const own = (ms: { giver: Who }, ls: Line[]) => ls.map((l): [Who, string, number] => typeof l === 'string' ? [ms.giver, l, 0] : [l[0], l[1], l[2] ?? 0]);
 /** Uma conversa: as falas (quem, texto, segundos de espera), se o hangar abre ao fim, e a escolha, se houver. */
-export interface Talk { track: Track; lines: [Who, string, number][]; shop: boolean; cue?: number; ask?: { yes: string; no: string; then: [Who, string, number][]; otherwise?: [Who, string, number][] } }
+export interface Talk { track: Track; lines: [Who, string, number][]; shop: boolean; cue?: number; ask?: { yes: string; no: string; then: [Who, string, number][]; otherwise?: [Who, string, number][] };
+  /** conversa solta, sem missão por trás (FURIA_TALKS): fechar não mexe em nenhuma sequência */ free?: boolean }
+/** uma conversa solta no painel das missões; as falas sem dono são do Fabrício */
+export const freeTalk = (lines: Line[]): Talk => ({track: 'main', lines: own({giver: 'fabricio'}, lines), shop: false, free: true});
 function talkOf(track: Track): Talk | null {
   const q = slot(track), m = q && byId.get(q.id);
   if (!q || !m || (q.stage !== 'offer' && q.stage !== 'ready')) return null;

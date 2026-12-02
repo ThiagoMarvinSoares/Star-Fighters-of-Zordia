@@ -3,9 +3,9 @@
 // como dica no painel. A conversa de base abre ao clicar na estação (o "!"); a de campo abre sozinha.
 import { MODS } from '../game/data.ts';
 import { persist, p, atBase } from '../game/state.ts';
-import { NAMES, fieldTalkNow, talkDone, questGoal, questRadio, skipAll, journal, pin, cue, talkFor } from '../game/missions.ts';
+import { NAMES, fieldTalkNow, talkDone, questGoal, questRadio, skipAll, journal, pin, cue, talkFor, freeTalk } from '../game/missions.ts';
 import type { Who, Talk, Track } from '../game/missions.ts';
-import { float } from '../game/sim.ts';
+import { float, happening, timeLeft, news, calls } from '../game/sim.ts';
 import { toggleShop, shopOpen } from './hangar.ts';
 import { journalHtml, journalClick, trackFolds, missionHooks } from './journal.ts';
 import { radio } from '../view/audio.ts';
@@ -48,7 +48,7 @@ function show() {
   const choose = last() && !!talk!.ask && !asked; // a pergunta: dois botões
   go.textContent = choose ? talk!.ask!.yes : last() ? 'Entendido' : 'Próximo';
   no.hidden = !choose; no.textContent = choose ? talk!.ask!.no : '';
-  skip.hidden = talk!.track !== 'main';
+  skip.hidden = talk!.track !== 'main' || !!talk!.free;
   // espera: o botão só libera depois dos segundos da fala
   clearTimeout(hold); go.disabled = no.disabled = wait > 0;
   if (wait > 0) hold = window.setTimeout(() => { go.disabled = no.disabled = false; if (!t) go.click(); }, wait * 1000);
@@ -58,8 +58,9 @@ function open(t: Talk) {
   talk = t; page = 0; asked = false; el.hidden = false; show();
 }
 function finish(answer = true) {
-  const shop = !!talk?.shop, track = talk!.track;
+  const shop = !!talk?.shop, track = talk!.track, free = !!talk!.free;
   el.hidden = true; talk = null; clearTimeout(hold);
+  if (free) return; // conversa solta: não há missão para avançar
   const got = talkDone(track, answer); persist();
   got.items.forEach((k, i) => float(p, MODS[k].name + ' recebido', '#ffd45a', 3 + i * .3));
   if (got.credits) float(p, `+${got.credits} cr`, '#fd4', 2);
@@ -123,16 +124,32 @@ document.body.append(goal);
 const sub = document.createElement('div');
 sub.id = 'radio'; sub.hidden = true;
 document.body.append(sub);
-let lastGoal = '', nextRadio = 0, radioOff = 0;
+let lastGoal = '', nextRadio = 0, radioOff = 0, newsOff = 0;
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** o evento do setor em andamento, no painel, abaixo do objetivo da missão: o que fazer e quanto tempo resta */
+function eventHtml() {
+  const h = happening.now;
+  if (!h) return '';
+  const [what, hint] = h.kind === 'swarm' ? [`Disperse o enxame de Drones (${h.swarm.length} restantes)`, 'Destrua todos para o bônus · siga o marcador ciano']
+                    : h.kind === 'rock' ? ['Extraia a Safira do asteroide raro', 'Exige Minerador Mk3 · siga o marcador ciano']
+                    : ['Fuja da Fúria: saia do setor', 'Pelo portal · o marcador vermelho é a saída'];
+  return `<div class="ev ${h.kind}"><small>Evento${h.kind === 'furia' ? '' : ' · ' + clock(timeLeft())}</small>${what}<em>${hint}</em></div>`;
+}
+const queue: Talk[] = []; // conversas soltas (sim.ts, calls) esperando a que está aberta terminar
 export function syncMissions() {
+  for (const c of calls) queue.push(freeTalk(c));
+  if (!talk && queue.length) open(queue.shift()!);
   if (!talk) { const f = fieldTalkNow(); if (f) open(f); } // conversa de campo: abre na hora
   if (!book.hidden) { const k = JSON.stringify(journal()) + pin.track + atBase(); if (k !== bookKey) { bookKey = k; renderBook(); } } // menu aberto acompanha o progresso
-  const g = talk ? null : questGoal(), key = g ? g.who + g.goal + g.hint : '';
+  const g = talk ? null : questGoal(), ev = talk ? '' : eventHtml(), key = (g ? g.who + g.goal + g.hint : '') + ev;
   if (key !== lastGoal) {
-    lastGoal = key; goal.hidden = !g;
-    goal.innerHTML = g ? `<small>${g.who}</small>${g.goal}<em>${g.hint}</em>` : '';
+    lastGoal = key; goal.hidden = !g && !ev;
+    goal.innerHTML = (g ? `<small>${g.who}</small>${g.goal}<em>${g.hint}</em>` : '') + ev;
   }
-  const now = performance.now(), lines = talk ? null : questRadio();
+  const now = performance.now();
+  for (const t of news) { sub.innerHTML = `<small>${NAMES.fabricio} · rádio da base</small>${t}`; sub.hidden = false; radio(.1); newsOff = now + 7000; } // eventos do setor
+  if (now < newsOff) return; // o aviso do evento fica na tela antes das transmissões soltas
+  const lines = talk ? null : questRadio();
   if (!lines) { nextRadio = 0; sub.hidden = true; return; }
   if (!nextRadio) nextRadio = now + 8000; // a primeira chega uns segundos depois de a missão começar
   if (now >= nextRadio) {

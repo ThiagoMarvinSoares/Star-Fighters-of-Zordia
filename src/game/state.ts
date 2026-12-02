@@ -2,6 +2,7 @@
 import { START, SHIPS, MODS, ORES, ACCURACY, MAPS, HOME, PET_LEVELS } from './data.ts';
 import type { EnemyDef, MapDef, MapKey, ModKey, ModType, OreKey, ShipKey, NpcKey } from './data.ts';
 import type { Vec3 } from './models.ts';
+import type { Point } from './util.ts';
 
 /** offer = a conversa de início está esperando na base; active = cumprindo o objetivo; ready = objetivo cumprido, falta
  *  entregar na base; done = não há mais missão na sequência */
@@ -32,6 +33,8 @@ export interface Save {
   ops?: { id: string; stage: QuestStage; n: number };
   /** missões cuja recompensa já foi paga: refazer uma delas (menu de missões) não paga de novo */
   paid?: string[];
+  /** acontecimentos que só se dão uma vez por piloto: 'furia' = a Fúria já apareceu no setor da Poliveira (HAPPENINGS.furia) */
+  seen?: string[];
   /** do tutorial antigo, de antes das missões: só lidos uma vez, para continuar do mesmo ponto (ver game/missions.ts) */
   tut?: number; tutN?: number;
   /** a ficha de cada P.E.T. (experiência e nome): mods[j] é a do j-ésimo P.E.T. de mods, na ordem da lista, e o mesmo
@@ -91,6 +94,13 @@ export interface Player extends Body {
   mis: { n: number; t: number }[]; mleft: boolean;
   /** asteroide escolhido para minerar (clique), e se o feixe está ligado neste quadro */
   mining: Rock | null; beam: boolean;
+  /** pedidos de flare e de esquiva (teclas F e Shift), que a simulação atende e apaga; flareCd e dodgeCd = segundos até
+   *  poder usar de novo; ghost = segundos de esquiva que restam (sem dano enquanto > 0) */
+  flare: boolean; dodge: boolean; flareCd: number; dodgeCd: number; ghost: number;
+  /** para onde o piloto guiava a nave ao pedir a esquiva (o mouse, no mundo); null = o destino da nave */
+  dodgeTo: Point | null;
+  /** o impulso da esquiva: segundos desde que começou (-1 = parado), a direção (unitária) e o lado do giro (1 ou -1) */
+  dash: { t: number; x: number; y: number; side: number };
   deaths: number;
 }
 export interface Enemy extends Body {
@@ -203,6 +213,7 @@ export function parseSave(s: any): Save | null {
               ...(okQuest(s.side) && {side: {id: s.side.id, stage: s.side.stage, n: +s.side.n}}),
               ...(okQuest(s.ops) && {ops: {id: s.ops.id, stage: s.ops.stage, n: +s.ops.n}}),
               ...(Array.isArray(s.paid) && {paid: s.paid.filter((k: unknown) => typeof k === 'string').slice(0, 200)}),
+              ...(Array.isArray(s.seen) && {seen: s.seen.filter((k: unknown) => typeof k === 'string').slice(0, 50)}),
               ...(Number.isInteger(s.tut) && s.tut >= 0 && {tut: s.tut}), ...(Number.isInteger(s.tutN) && s.tutN >= 0 && {tutN: s.tutN})};
     }
   return null;
@@ -245,7 +256,7 @@ export const map = (): MapDef => MAPS[world.map];
 
 const SPAWN = MAPS[HOME].spawn;
 export const p: Player = {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, a: -Math.PI / 2, hp: stats().maxHp, sh: stats().maxSh,
-                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, deaths: 0};
+                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, flare: false, dodge: false, flareCd: 0, dodgeCd: 0, ghost: 0, dodgeTo: null, dash: {t: -1, x: 0, y: 0, side: 1}, deaths: 0};
 // ---------- fichas dos P.E.T.s (experiência e nome) ----------
 type From = 'mods' | 'inv';
 const isPet = (k: ModKey) => MODS[k].type === 'pet';
@@ -293,7 +304,7 @@ export const rocks: Rock[] = [], drops: Drop[] = [], strikes: Strike[] = [], npc
 export function adopt(raw: unknown) {
   const got = parseSave(raw);
   if (!got) return false;
-  delete save.pos; delete save.boss; delete save.quest; delete save.side; delete save.ops; delete save.paid; // o que o progresso novo não trouxer não pode sobrar do antigo
+  delete save.pos; delete save.boss; delete save.quest; delete save.side; delete save.ops; delete save.paid; delete save.seen; // o que o progresso novo não trouxer não pode sobrar do antigo
   Object.assign(save, got);
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} // sem passar por store(): a posição é a do progresso, não a de agora
   const st = stats(); p.hp = st.maxHp; p.sh = st.maxSh; // quem chama segue com resume() (sim.ts), que põe a nave onde ela estava
@@ -373,7 +384,10 @@ export const sellCargo = () => (Object.keys(ORES) as OreKey[]).reduce((v, k) => 
 export type GameEvent =
   | { kind: 'shot'; /** lançamento de míssil inimigo (o som é o de míssil) */ missile?: boolean; x: number; y: number; /** altura do cano e cor do tiro (para o clarão do disparo) */ h: number; c: string; /** tiro do jogador (senão, de inimigo) */ mine: boolean; /** laser que disparou, nos tiros do jogador */ mod?: ModKey }
   | { kind: 'hit'; x: number; y: number; /** onde o tiro estava ao acertar, e a altura dele (para o clarão do impacto) */ at: { x: number; y: number; h: number }; /** direção em que o tiro vinha */ a: number; /** acertou o jogador */ onPlayer: boolean; /** o escudo absorveu (senão, pegou no casco) */ shielded: boolean }
-  | { kind: 'boom'; x: number; y: number; /** raio da nave que explodiu */ r: number };
+  | { kind: 'boom'; x: number; y: number; /** raio da nave que explodiu */ r: number }
+  | { kind: 'braam'; x: number; y: number } // a buzina grave da Fúria entrando no setor (ouvida no mapa todo)
+  | { kind: 'flare'; x: number; y: number } // o jogador soltou o flare
+  | { kind: 'dodge'; x: number; y: number }; // o jogador esquivou
 export const events: GameEvent[] = [];
 
 export const mouse = {x: 0, y: 0, held: false}; // escrito por input.ts

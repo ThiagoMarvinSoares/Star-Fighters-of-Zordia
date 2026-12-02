@@ -45,6 +45,8 @@ addEventListener('keydown', ev => {
   if (digit) { if (!ev.repeat) useSlot((+digit[1] + 9) % 10); } // tecla segurada não repete: um aperto, um uso
   else if (ev.code === 'Space') { ev.preventDefault(); p.firing = !p.firing; }
   else if (ev.code === 'KeyT') p.auto = !p.auto;
+  else if (ev.code === 'KeyF') { if (!ev.repeat) p.flare = true; } // flare: desvia os teleguiados (sim.ts)
+  else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') { if (!ev.repeat) { p.dodge = true; p.dodgeTo = toWorld(); } } // esquiva: para onde o mouse aponta, meio segundo sem dano
   else if (ev.code === 'KeyB') toggleShop(!shopOpen());
   else if (ev.code === 'Escape') toggleShop(false);
   else if (ev.code === 'KeyM' && location.hostname === 'localhost') { // trapaça de teste: só rodando na própria máquina

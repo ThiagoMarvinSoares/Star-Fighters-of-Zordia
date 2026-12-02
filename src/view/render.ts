@@ -1,6 +1,6 @@
 // Desenho: lê o estado e pinta o canvas. Nunca altera o estado do jogo.
 // Tudo aqui é canvas 2D, menos as naves: elas são desenhadas em 3D por ships3d.ts e copiadas para cá.
-import { ENEMY_MISSILE, PET, PET_LEVELS, RANGE, STATION_R, PORTAL_R, MISSILE_R, MINE_RANGE, MAPS, MODS, MODEL_DIR, ORES, NPCS } from '../game/data.ts';
+import { ENEMY_MISSILE, PET, PET_LEVELS, RANGE, STATION_R, PORTAL_R, MISSILE_R, MINE_RANGE, MAPS, MODS, MODEL_DIR, ORES, NPCS, DODGE } from '../game/data.ts';
 import type { Shot } from '../game/state.ts';
 import { world, npcs, save, stats, cargoUsed, p, pets, levelOf, flying, enemies, rocks, drops, strikes, shots, texts, parts, events, view, map } from '../game/state.ts';
 import type { Stats } from '../game/state.ts';
@@ -11,6 +11,7 @@ import { SCALE } from '../game/models.ts';
 import { createStage, hasModel } from './ships3d.ts';
 import { needsTalk, scenery, questTarget, questPlace, coords } from '../game/missions.ts';
 import type { Prop } from '../game/missions.ts';
+import { happening } from '../game/sim.ts';
 // objetos de cenário das missões: um objeto fixo por id, para a camada 3D reaproveitar o mesmo modelo entre quadros
 const propIds = new Map<string, object>();
 const propId = (pr: Prop) => { let o = propIds.get(pr.id); if (!o) propIds.set(pr.id, o = {}); return o; };
@@ -81,7 +82,8 @@ const bgs = new Map<string, HTMLImageElement>();
 const bgOf = (file: string) => { let i = bgs.get(file); if (!i) { i = new Image(); i.src = 'bg/' + file; bgs.set(file, i); } return i; };
 /** Carrega de antemão as imagens do desenho (fundo do mapa e efeitos), para nada aparecer aos poucos; tick a cada uma. */
 export function preloadImages(tick?: () => void) {
-  const wait = (i: HTMLImageElement) => new Promise<void>(ok => { if (i.complete) ok(); else i.onload = i.onerror = () => ok(); }).then(tick);
+  // addEventListener, não onload: mapas com o mesmo fundo esperam a mesma imagem, e um onload apagaria o outro
+  const wait = (i: HTMLImageElement) => new Promise<void>(ok => { if (i.complete) ok(); else { i.addEventListener('load', () => ok()); i.addEventListener('error', () => ok()); } }).then(tick);
   const faces = ['huedro', 'fabricio'].map(n => { const i = new Image(); i.src = `characters/${n}.jpg`; return i; }); // retratos das conversas
   // o fundo de todos os mapas: trocar de mapa não espera nada
   return Promise.all([...Object.values(MAPS).map(m => wait(bgOf(m.bg))), ...faces.map(wait), ...FX.map(name => { fx(name, '#ffffff'); return wait(fxImg.get(name)!); })]);
@@ -257,13 +259,16 @@ export function draw() {
   const props = scenery().filter(pr => pr.map === world.map && onScreen(pr, pr.r * 3)), tnow = performance.now() / 60000;
   const ships = npcs.filter(n => onScreen(n, NPCS[n.id].r * 3)); // NPCs do mapa (andam devagar: sim.ts)
   const out = botStep(st.r);
-  // alvo de missão (ir até um lugar): um anel tracejado no chão, girando devagar
+  // alvos: o de missão (ir até um lugar), em amarelo, e o evento do setor (sim.ts, happening), em ciano. Cada um é um
+  // anel tracejado no chão, girando devagar; no minimapa, um losango que pulsa; fora da tela, uma seta na borda.
   const target = questTarget(world.map); // noutro mapa: o portal que leva até lá
-  if (target) { ctx.strokeStyle = '#ffd45a'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -performance.now() / 40; ring(target, target.r); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+  type Mark = [{ x: number; y: number; r: number } | null, string];
+  const marks = ([[target, '#ffd45a'], [happening.now, happening.now?.kind === 'furia' ? '#ff4d6d' : '#5ad1ff']] as Mark[]).filter((t): t is [{ x: number; y: number; r: number }, string] => !!t[0]);
+  for (const [t, c] of marks) { ctx.strokeStyle = c; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -performance.now() / 40; ring(t, t.r); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
   stage.render([...(BASE ? [{id: BASE, o: {x: BASE.x, y: BASE.y, a: 0}, r: STATION_R, key: 'station' as const}] : []), // a estação da base, parada
                 ...vis.map(e => ({id: e, o: e, r: e.t.r, key: e.t.key})),
                 ...stones.map(k => ({id: k, o: {x: k.x, y: k.y, a: k.a + spin}, r: k.r, model: 'asteroids/' + ORES[k.ore].model})),
-                {id: p, o: p, r: st.r, key: save.ship},
+                {id: p, o: p, r: st.r, key: save.ship, roll: p.dash.t < 0 ? 0 : p.dash.side * 2 * Math.PI * (1 - Math.cos(Math.PI * Math.min(1, p.dash.t / DODGE.dashTime))) / 2}, // esquiva: uma volta para o lado do impulso
                 ...pets.map((q, j) => ({id: q, o: q, r: PET.r, model: `${MODEL_DIR.pet}/${PET_LEVELS[levelOf(flying(j).xp)].model}`, h: q.h})), // os P.E.T.s (sim.ts), cada um com o modelo do nível dele
                 ...out.map(o => ({id: o, o, r: BOT.r * (.3 + .7 * bot.on), model: BOT_MODEL, h: BOT.h * bot.on})),
                 ...props.map(pr => ({id: propId(pr), o: {x: pr.x, y: pr.y, a: pr.a + tnow * pr.spin * 6.2832}, r: pr.r, model: pr.model})),
@@ -293,6 +298,10 @@ export function draw() {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineWidth = 2;
   }
   shield(st, performance.now() / 1000);
+  if (p.ghost > 0) { // esquiva: um contorno ciano piscando em volta da nave enquanto ela não leva dano
+    ctx.strokeStyle = '#9ef'; ctx.lineWidth = 3; ctx.globalAlpha = .45 + .45 * Math.sin(performance.now() / 30);
+    ring(p, st.r * SCALE * 1.7); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 2;
+  }
   // embaixo de cada P.E.T. com nome, o nome dele, em cinza meio transparente: para saber qual é qual na formação
   ctx.font = nameFont; ctx.fillStyle = '#c8d0dc'; ctx.globalAlpha = .55;
   pets.forEach((q, j) => { const n = flying(j).name; if (n) ctx.fillText(n, q.x, q.y * TILT - q.h * COSV + PET.r * SCALE + nameGap); });
@@ -417,17 +426,17 @@ export function draw() {
     ctx.strokeRect(ox + p.tx * mk - 2, oy + p.ty * mk - 2, 4, 4); ctx.lineWidth = 2;
   }
   ctx.fillStyle = '#fff'; ctx.fillRect(ox + p.x * mk - 2, oy + p.y * mk - 2, 4, 4);
-  if (target) { // alvo de missão no minimapa: um losango amarelo que pulsa
+  for (const [target, c] of marks) { // alvos no minimapa: um losango que pulsa
     const s = 4 + Math.sin(performance.now() / 200) * 1.5, tx = ox + target.x * mk, ty = oy + target.y * mk;
-    ctx.fillStyle = '#ffd45a'; ctx.beginPath(); ctx.moveTo(tx, ty - s); ctx.lineTo(tx + s, ty); ctx.lineTo(tx, ty + s); ctx.lineTo(tx - s, ty); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(tx, ty - s); ctx.lineTo(tx + s, ty); ctx.lineTo(tx, ty + s); ctx.lineTo(tx - s, ty); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  // alvo de missão fora da tela: uma seta na borda, apontando para ele, com a distância
-  if (target && !onScreen(target, -40)) {
+  // alvos fora da tela: uma seta na borda, apontando para cada um, com a distância
+  for (const [target, c] of marks) if (!onScreen(target, -40)) {
     const dx = (target.x - p.x) * z, dy = (target.y - p.y) * TILT * z, a = Math.atan2(dy, dx), u = ui.scale;
     const k = Math.min((cw / 2 - 40 * u) / Math.abs(Math.cos(a) || 1e-9), (ch / 2 - 60 * u) / Math.abs(Math.sin(a) || 1e-9));
     ctx.save(); ctx.translate(cw / 2 + Math.cos(a) * k, ch / 2 + Math.sin(a) * k); ctx.scale(u, u);
-    ctx.fillStyle = '#ffd45a'; ctx.save(); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = c; ctx.save(); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.restore();
     ctx.font = '12px monospace'; ctx.textAlign = 'center'; ctx.fillText(Math.round(Math.hypot(target.x - p.x, target.y - p.y)) + 'm', -Math.cos(a) * 24, -Math.sin(a) * 24 + 4);
     ctx.restore();
   }

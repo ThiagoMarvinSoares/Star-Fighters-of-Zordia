@@ -1,11 +1,13 @@
 // Teste das regras do jogo, sem navegador: `npm test`. Só usa a simulação (sim.ts), nunca o desenho.
 import assert from 'node:assert/strict';
-import { ENEMY_MISSILE, BOSS_DROP, PICKUP_R, SHIPS, MODS, ORES, ENEMIES, START, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ACCURACY, MISSILE_CD, MISSILE_CHARGES, MINE_RANGE, PORTAL_R, BOSS, MAPS, HOME, DRONE_ELITE, FERRAO, FURIA, FLEET, NPCS, FURIA_PATROL, PET, PET_LEVELS } from './src/game/data.ts';
+import { ENEMY_MISSILE, BOSS_DROP, PICKUP_R, SHIPS, MODS, ORES, ENEMIES, START, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ACCURACY, MISSILE_CD, MISSILE_CHARGES, MINE_RANGE, PORTAL_R, BOSS, MAPS, HOME, DRONE_ELITE, FERRAO, FURIA, FLEET, NPCS, FURIA_PATROL, PET, PET_LEVELS, HAPPENINGS, SWARM, FLARE, DODGE } from './src/game/data.ts';
 import type { EnemyKey, MapDef, MapKey, ModKey, ShipKey } from './src/game/data.ts';
 import { npcs, parseSave, persist, world, best, drops, strikes, rocks, cargoUsed, cargoValue, sellOre, sellCargo, atBase, save, trim, stats, p, enemies, shots, parts, events, buyMod, sellMod, equip, unequip, buyShip, useShip, texts, pets, levelOf, petAt, petXp, renamePet, petLabel, PET_NAME } from './src/game/state.ts';
 import type { Enemy, Strike } from './src/game/state.ts';
 import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './src/game/models.ts';
-import { update, hit, explode, keepOut, travel, resume, guards, solid } from './src/game/sim.ts';
+import { FURIA_TALKS } from './src/game/missions.ts';
+import type { Line } from './src/game/missions.ts';
+import { update, hit, explode, keepOut, travel, resume, guards, solid, happen, happening, news, calls, canMineRare } from './src/game/sim.ts';
 import { journal, pin, MISSIONS, PLACES, mission, needsTalk, questNow, questGoal, questTarget, questRadio, progress, talkNow, talkDone, arrive, fieldTalk, fieldTalkNow, scenery, cue, replay, talkFor, questPlace, board } from './src/game/missions.ts';
 import { keys, seed } from './src/game/util.ts';
 import * as THREE from 'three';
@@ -23,6 +25,7 @@ const M = MAPS[HOME], BASE = M.base!, W = M.w, POPULATION = M.population + (M.gu
 // os Dreadnoughts e o Leviatã ficam nas Rotas Silenciosas: os blocos que lutam com eles vão até lá e voltam
 const S = MAPS.silent, BOSS_AT = S.boss!, BOSS_RESPAWN = S.boss!.respawn;
 assert.equal(keepOut(), KEEP_OUT);
+happening.next = Infinity; // os eventos do setor (sorteados com o tempo) só rodam no bloco deles, para não mexer nas contagens dos outros
 const frames = (n: number) => { for (let i = 0; i < n; i++) update(.016); };
 const mine = () => shots.filter(q => q.src === p);
 const nearest = (key: EnemyKey) => enemies.filter(e => e.t.key === key).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
@@ -993,9 +996,135 @@ assert(NPCS.unsa.r > MAPS.silent.boss!.def.r * 2, 'o Cruzador UNSA é enorme');
   assert(!enemies.some(e => solid({x: e.x, y: e.y}, 0, false)) && !rocks.some(k => solid(k, 0, false)), 'nenhum inimigo ou asteroide dentro do casco');
   delete M.npcs; toSilent(); toHome(); reset();
 }
-// o Ferrão (lacaio da Poliveira) e a Fúria (a nave dela) já têm modelo e pontos de tiro, mas ainda não estão em nenhum mapa
+// o Ferrão (lacaio da Poliveira) só existe no setor dela; a Fúria (a nave dela) já tem modelo e pontos de tiro, mas ainda não está em nenhum mapa
 for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
-  assert(HARD[key].length && ENGINES[key].length && !keys(MAPS).some(k => [...MAPS[k].enemies, ...(MAPS[k].guards ?? []).map(g => g.def), ...(MAPS[k].boss ? [MAPS[k].boss!.def] : [])].includes(def)), key);
+  assert.deepEqual([HARD[key].length > 0 && ENGINES[key].length > 0, ...keys(MAPS).filter(k => [...MAPS[k].enemies, ...(MAPS[k].guards ?? []).map(g => g.def), ...(MAPS[k].boss ? [MAPS[k].boss!.def] : [])].includes(def))], key === 'ferrao' ? [true, 'poliveira'] : [true], key);
+{ // o setor da Poliveira: chega-se pelas Rotas Silenciosas, fora do alcance do Leviatã, e lá só há Ferrões, que pagam mais que o Dreadnought Prime
+  const P = MAPS.poliveira, gate = S.portals.find(g => g.to === 'poliveira')!;
+  assert(Math.hypot(gate.x - BOSS_AT.x, gate.y - BOSS_AT.y) > BOSS.range! + 200 && Math.hypot(P.portals[0].tx - BOSS_AT.x, P.portals[0].ty - BOSS_AT.y) > BOSS.range! + 200, 'o portal do setor fica fora do alcance do Leviatã');
+  reset(); toSilent(); p.x = p.tx = gate.x; p.y = p.ty = gate.y; frames(2);
+  assert.equal(world.map, 'poliveira', 'o portal das Rotas leva ao setor');
+  assert(enemies.length === P.population && enemies.every(e => e.t === FERRAO), 'só Ferrões no setor');
+  assert(FERRAO.reward > ENEMIES[5].reward && FERRAO.reward / (FERRAO.hp + FERRAO.sh) > ENEMIES[5].reward / (ENEMIES[5].hp + ENEMIES[5].sh), 'o Ferrão compensa mais que o Dreadnought Prime');
+  toHome(); reset();
+}
+// flare e esquiva: o flare tira a trava só dos teleguiados por perto, e tem recarga; a esquiva deixa passar mísseis e
+// lasers por meio segundo, e depois o dano volta. Os mísseis dos inimigos acompanham o nível deles.
+{
+  reset(); toHome(); p.x = p.tx = 3000; p.y = p.ty = 3000; frames(1);
+  const src = enemies[0], missile = (o: Partial<Strike>): Strike => ({src, a: 0, len: 2000, warn: 0, warn0: 0, dmg: 300, x: p.x - 600, y: p.y, flown: 0, live: true, speed: 380, ...o});
+  const near = missile({homing: true}), far = missile({homing: true, x: p.x - FLARE.reach - 400}), straight = missile({});
+  strikes.push(near, far, straight); p.flare = true; frames(1);
+  assert(!near.homing && far.homing && near.a !== 0 && straight.a === 0, 'o flare desvia só os teleguiados ao alcance');
+  assert(p.flareCd > FLARE.cd - 1 && events.some(e => e.kind === 'flare'), 'e entra na recarga');
+  const again = missile({homing: true}); strikes.push(again); p.flare = true; frames(1);
+  assert(again.homing && !p.flare, 'na recarga, apertar de novo não faz nada (nem fica guardado)');
+  strikes.length = 0; enemies.length = 0;
+  p.dodge = true; frames(1);
+  assert(p.ghost > 0 && p.dodgeCd > DODGE.cd - 1, 'a esquiva começa, com recarga');
+  const life = () => p.hp + p.sh, l0 = life();
+  strikes.push(missile({x: p.x - 60, speed: ENEMY_MISSILE.speed}));
+  frames(5); assert(life() >= l0 && strikes.length === 1, 'na esquiva, o míssil atravessa a nave');
+  strikes.length = 0;
+  for (let i = 0; i < 60 && p.ghost > 0; i++) frames(1);
+  assert(p.ghost === 0, 'a esquiva dura meio segundo');
+  p.dodge = true; frames(1); assert(p.ghost === 0, 'e não volta antes da recarga');
+  const l1 = life(); strikes.push(missile({x: p.x - 60, speed: ENEMY_MISSILE.speed})); frames(5);
+  assert(life() < l1, 'fora da esquiva, o míssil acerta');
+  // o impulso: para onde o mouse aponta, a distância certa, girando para o lado da curva; parada, fica onde chegou
+  const dash = (to: { x: number; y: number }) => {
+    reset(); toHome(); enemies.length = 0; p.x = p.tx = 3000; p.y = p.ty = 3000; p.a = -Math.PI / 2; p.dodgeCd = 0; frames(1); // apontando para cima
+    p.a = -Math.PI / 2; p.dodge = true; p.dodgeTo = to; frames(1);
+    const side = p.dash.side; for (let i = 0; i < 60 && p.dash.t >= 0; i++) frames(1);
+    return {side, dx: p.x - 3000, dy: p.y - 3000};
+  };
+  let d = dash({x: 4000, y: 3000});
+  assert(Math.abs(d.dx - DODGE.dash) < 1 && Math.abs(d.dy) < 1 && d.side === 1, `impulso para a direita, girando para a direita: ${d.dx.toFixed(1)}`);
+  for (let i = 0; i < 60; i++) frames(1);
+  assert(Math.abs(p.x - 3000 - DODGE.dash) < 1, 'parada, fica onde o impulso a deixou');
+  d = dash({x: 2000, y: 3000}); assert(d.dx < -DODGE.dash + 1 && d.side === -1, 'para a esquerda, girando para a esquerda');
+  reset(); toHome(); enemies.length = 0; p.x = 3000; p.y = 3000; p.tx = 3000; p.ty = 1000; p.dodgeCd = 0; frames(1);
+  p.dodge = true; p.dodgeTo = {x: 4000, y: 3000}; frames(1);
+  assert(p.tx === 3000 && p.ty === 1000, 'voando para um destino, ele continua o mesmo depois do impulso');
+  p.dodgeCd = p.ghost = 0; p.dash.t = -1;
+  // laser: um Raider colado, já atirando; na esquiva os tiros passam, depois voltam a acertar
+  reset(); toHome(); p.x = p.tx = 3000; p.y = p.ty = 3000; frames(1); enemies.length = 0;
+  p.dodgeCd = 0; p.dodge = true; frames(1); // a recarga da esquiva de antes ainda corria
+  enemies.push({t: ENEMIES[2], x: p.x + 120, y: p.y, wx: p.x, wy: p.y, hx: p.x, hy: p.y, back: false, mcd: 99, atk: 0, a: 0, hp: ENEMIES[2].hp, sh: ENEMIES[2].sh, cd: 0, lastHit: -99, hostile: true});
+  const l2 = life(); for (let i = 0; i < 25; i++) frames(1); // 0,4 s
+  assert(life() >= l2, 'na esquiva, os lasers atravessam');
+  for (let i = 0; i < 180; i++) frames(1);
+  assert(life() < l2, 'depois, voltam a acertar');
+  p.flareCd = p.dodgeCd = p.ghost = 0; reset();
+}
+assert(!ENEMIES[2].attacks?.includes('homing') && ['line', 'homing'].every(k => ENEMIES[3].attacks!.includes(k as 'line')) && ENEMIES[4].attacks!.includes('homing')
+       && ['line', 'homing', 'cone'].every(k => ENEMIES[5].attacks!.includes(k as 'line')), 'mísseis pelo nível: Raider reto; Elite e Dreadnought com teleguiado; Prime também em leque');
+// eventos do setor: o enxame paga o bônus só se for destruído inteiro e não mexe na população comum; o que sobra dele
+// vai embora no fim, sem pagar; o asteroide raro some no fim; sair do mapa encerra o evento
+{
+  reset(); toHome();
+  happening.next = -1; frames(1);
+  assert(!happening.now && happening.next > 0 && happening.next < Infinity, 'o primeiro evento fica marcado para daqui a pouco');
+  happening.next = Infinity; frames(1);
+  const common = enemies.length;
+  happen('swarm'); const h = happening.now!;
+  assert(news.length === 1 && h.swarm.length === HAPPENINGS.swarm.count && h.swarm.every(e => e.t === SWARM), 'o enxame nasce junto, com aviso');
+  frames(1); assert.equal(enemies.length, common + HAPPENINGS.swarm.count, 'o enxame não entra na cota do mapa');
+  const c0 = save.credits;
+  for (const e of h.swarm) enemies.splice(enemies.indexOf(e), 1); // destruídos (a recompensa de cada um é a de sempre)
+  frames(1);
+  assert(save.credits === c0 + HAPPENINGS.swarm.bonus && !happening.now && happening.next > 0 && news.length === 1, 'enxame destruído inteiro: bônus e fim');
+  happening.next = Infinity; happen('swarm'); const left = [...happening.now!.swarm]; happening.now!.until = 0;
+  const c1 = save.credits; frames(1);
+  assert(!happening.now && save.credits === c1 && !enemies.some(e => left.includes(e)) && left.every(e => e.hp <= 0), 'no fim, o resto do enxame vai embora sem bônus');
+  happening.next = Infinity; happen('rock'); const rock = happening.now!.rock!;
+  assert(rocks.includes(rock) && rock.ore === 'blue' && Math.hypot(rock.x - BASE.x, rock.y - BASE.y) > HAPPENINGS.rock.from, 'o asteroide raro aparece longe da base');
+  happening.now!.until = 0; frames(1); assert(!rocks.includes(rock) && !happening.now, 'e some no fim');
+  happening.next = Infinity; happen('swarm'); toSilent(); assert(!happening.now, 'sair do mapa encerra o evento');
+  toHome(); assert(!happening.now && happening.next < Infinity, 'e voltar não puxa outro na hora: espera o intervalo');
+  happening.next = Infinity;
+  { // a Fúria, no setor da Poliveira: sai do canto inferior direito com a buzina, caçando, um pouco mais rápida que a nave;
+    // só termina saindo do setor: pelo portal paga o bônus, destruído não. Antes, o Fabrício capta o sinal, sem mandar sair.
+    const P = MAPS.poliveira, exit = P.portals[0], st = stats();
+    const here = () => world.map, ev = () => happening.now; // lidos por função: o TypeScript não guarda o que as asserções de antes concluíram
+    const away = () => { reset(); delete save.seen; travel('poliveira', 4500, 3000); p.lastHit = p.lastShot = -99; frames(1); happening.next = Infinity; happen('furia'); return happening.now!.foe!; };
+    let foe = away();
+    assert(events.some(e => e.kind === 'braam') && enemies.includes(foe) && foe.hostile, 'chega com a buzina, já caçando');
+    assert(Math.hypot(foe.x - exit.x, foe.y - exit.y) > Math.hypot(p.x - exit.x, p.y - exit.y), 'do lado oposto ao portal');
+    assert.deepEqual([happening.now!.x, happening.now!.y], [exit.x, exit.y], 'o marcador aponta a saída');
+    assert(foe.t.speed > st.speed && foe.t.dmg === Math.round(st.maxHp * HAPPENINGS.furia.dmg), 'um pouco mais rápida que a nave, com dano pela vida dela');
+    const d0 = Math.hypot(foe.x - p.x, foe.y - p.y); frames(60); p.hp = stats().maxHp;
+    assert(Math.hypot(foe.x - p.x, foe.y - p.y) < d0 && happening.now, 'vem atrás do piloto, e o tempo não acaba com a caçada');
+    let c0 = save.credits; p.x = p.tx = exit.x; p.y = p.ty = exit.y; frames(1);
+    assert(here() === 'silent' && !ev() && save.credits === c0 + HAPPENINGS.furia.bonus && calls[0] === FURIA_TALKS.escaped, 'saiu pelo portal: escapou, com bônus e a conversa');
+    foe = away(); c0 = save.credits; p.hp = -1e6; frames(1); // bem negativa: o robô de reparo ainda conserta um pouco neste quadro
+    assert(here() === HOME && !ev() && save.credits === c0 && calls[0] === FURIA_TALKS.lost, 'destruído: volta à base, sem bônus');
+    const F = HAPPENINGS.furia, said: Line[][] = [], text = (ls: Line[]) => ls.map(l => typeof l === 'string' ? l : l[1]).join(' ');
+    const listen = (x: number, y: number, n: number) => { p.x = p.tx = x; p.y = p.ty = y; for (let i = 0; i < n && !ev(); i++) { frames(1); p.hp = 1e9; said.push(...calls); } };
+    reset(); delete save.seen; travel('poliveira', P.spawn.x, P.spawn.y); happening.next = 0;
+    listen(P.spawn.x, P.spawn.y, 60 * 20);
+    assert.deepEqual(said, [FURIA_TALKS.signals[0].lines], 'ao chegar, só a primeira conversa do sinal, e nenhum evento sorteado');
+    listen(F.lair.x - 5000, F.lair.y - 2000, 60 * 10); listen(F.lair.x - 2500, F.lair.y - 1500, 60 * 10);
+    assert.deepEqual(said, FURIA_TALKS.signals.map(c => c.lines), 'o sinal cresce, conversa por conversa, conforme a nave se aproxima do canto');
+    assert(!ev() && said.every(c => !/portal|saia|volte/i.test(text(c))), 'sem a Fúria ainda, e ninguém manda sair');
+    listen(F.lair.x - F.lair.r + 100, F.lair.y, 1);
+    assert(ev()?.kind === 'furia' && calls[0] === FURIA_TALKS.appear && /portal/.test(text(FURIA_TALKS.appear)), 'perto do canto, ela sai de lá, e só então mandam sair');
+    assert.deepEqual(parseSave(JSON.parse(JSON.stringify(save)))?.seen, ['furia'], 'ela aparecer fica salvo com o progresso');
+    said.length = 0; travel('silent', 700, 700); travel('poliveira', P.spawn.x, P.spawn.y);
+    listen(P.spawn.x, P.spawn.y, 60 * 20); listen(F.lair.x, F.lair.y, 60 * 20);
+    assert(!ev() && !said.length, 'uma vez por piloto: na visita seguinte, nem ela nem as conversas do sinal');
+    delete save.seen;
+    happening.next = Infinity; toHome(); reset();
+  }
+  { // o asteroide raro só é sorteado para quem tem o Minerador Mk3 (equipado ou guardado)
+    const mods = [...save.mods], inv = [...save.inv], draws = (n: number) => { let rock = 0; for (let i = 0; i < n; i++) { happening.next = 0; frames(1); if (happening.now?.kind === 'rock') rock++; happening.now!.until = 0; frames(1); } return rock; };
+    save.mods = save.mods.filter(k => MODS[k].type !== 'mining'); save.inv = [];
+    assert(!canMineRare() && draws(20) === 0, 'sem o Mk3, só enxame');
+    save.inv = ['D3']; assert(canMineRare() && draws(20) > 0, 'com o Mk3 no inventário, o asteroide entra no sorteio');
+    save.mods = mods; save.inv = inv; happening.next = Infinity;
+  }
+  toHome(); reset();
+}
 // dados dos mapas: o inicial tem base, e todo portal leva a um ponto dentro do mapa de destino, longe dos portais de lá
 assert(M.base, 'o mapa inicial precisa de base');
 for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {

@@ -54,10 +54,10 @@ function showMapTitle(name: string) {
 }
 let titled: string | undefined; // mapa cujo título já foi mostrado
 
-// contador de quadros por segundo, ligado pela tecla F: serve para medir o desempenho em máquinas diferentes
+// contador de quadros por segundo, ligado pela tecla ` (crase; o F é do flare): serve para medir o desempenho em máquinas diferentes
 const fps = document.createElement('div');
 fps.id = 'fps'; fps.hidden = true; document.body.append(fps);
-addEventListener('keydown', ev => { if (ev.code === 'KeyF' && !(ev.target instanceof HTMLInputElement)) fps.hidden = !fps.hidden; });
+addEventListener('keydown', ev => { if (ev.code === 'Backquote' && !(ev.target instanceof HTMLInputElement)) fps.hidden = !fps.hidden; });
 let frames = 0, since = 0;
 
 // ---------- tela de carregamento ----------

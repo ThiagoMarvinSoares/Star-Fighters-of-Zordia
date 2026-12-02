@@ -16,7 +16,8 @@ import type { Vec3 } from '../game/models.ts';
 /** uma nave a desenhar: id identifica a mesma nave entre quadros (o próprio objeto do inimigo/jogador) */
 /** Algo a desenhar em 3D: uma nave (key) ou um item da biblioteca voando, como um míssil (model = 'missiles/missil1').
  *  r = raio (o modelo mede 3r de comprimento); h = altura acima do plano. */
-export interface ShipView { id: object; o: Point & { a: number }; r: number; key?: ModelKey; model?: string; h?: number }
+export interface ShipView { id: object; o: Point & { a: number }; r: number; key?: ModelKey; model?: string; h?: number;
+  /** giro no próprio eixo (radianos, em volta da proa): a volta da esquiva */ roll?: number }
 
 const LIT = new THREE.MeshLambertMaterial({vertexColors: true});
 const GLOW = new THREE.MeshBasicMaterial({vertexColors: true}); // motores, olhos: cor cheia, sem sombra
@@ -254,7 +255,7 @@ export function modelObject(path: string) {
 export const hasModel = (path: string) => loaded.has(path);
 /** posiciona a nave no mundo */
 export function pose(g: THREE.Object3D, s: ShipView) {
-  g.position.set(s.o.x, s.h ?? 0, s.o.y); g.rotation.y = -s.o.a; g.scale.setScalar(s.r * SCALE);
+  g.position.set(s.o.x, s.h ?? 0, s.o.y); g.rotation.set(s.roll ?? 0, -s.o.a, 0, 'YXZ'); g.scale.setScalar(s.r * SCALE); // vira para a direção, depois gira em volta da proa (+X)
 }
 /** câmera sem perspectiva olhando para center, inclinada como o jogo: w x h unidades do mundo cabem na tela */
 export function aimCamera(cam: THREE.OrthographicCamera, center: Point, w: number, h: number) {

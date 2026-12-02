@@ -1,5 +1,5 @@
 // Simulação: as regras do jogo. Só altera o estado; não sabe nada de canvas, tela nem teclado.
-import { NPCS, RANGE, SHOT_SPEED, MISSILE_CHARGES, MISSILE_CD, MISSILE_SPEED, MISSILE_R, KEEP_MARGIN, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ENEMY_MISSILE, PORTAL_R, PICKUP_R, BOSS_DROP, PET, PET_LEVELS, MINE_RANGE, ROCK_ORE, MODS, ORES, MAPS, HOME } from './data.ts';
+import { NPCS, RANGE, SHOT_SPEED, MISSILE_CHARGES, MISSILE_CD, MISSILE_SPEED, MISSILE_R, KEEP_MARGIN, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ENEMY_MISSILE, PORTAL_R, PICKUP_R, BOSS_DROP, PET, PET_LEVELS, MINE_RANGE, ROCK_ORE, MODS, ORES, MAPS, HOME, HAPPENINGS, SWARM, FURIA, FLARE, DODGE } from './data.ts';
 import type { EnemyDef, MapDef, MapKey } from './data.ts';
 import type { ModelKey, ModKey } from './data.ts';
 import { save, persist, stats, cargoUsed, p, pets, levelOf, flying, petXp, enemies, rocks, drops, strikes, shots, texts, parts, events, world, map, npcs } from './state.ts';
@@ -8,7 +8,8 @@ import type { Vec3 } from './models.ts';
 import { clamp, dist, rnd, rand } from './util.ts';
 import type { Point } from './util.ts';
 import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './models.ts';
-import { progress, arrive } from './missions.ts';
+import { progress, arrive, FURIA_TALKS } from './missions.ts';
+import type { Line } from './missions.ts';
 
 type Heading = Point & { a: number };
 
@@ -50,6 +51,97 @@ export function travel(to: MapKey, x: number, y: number) {
   enemies.length = rocks.length = drops.length = strikes.length = shots.length = parts.length = texts.length = npcs.length = 0; // espólio deixado para trás se perde
   Object.assign(p, {x, y, tx: x, ty: y, target: null, mining: null, beam: false});
   for (const q of pets) q.hp = 0; // os P.E.T.s reaparecem já atrás da nave
+  // o evento do mapa ficou para trás; da Fúria, sair pelo portal é escapar (destruído, a nave também vem parar aqui)
+  if (happening.now) happening.next = now + rnd(HAPPENINGS.every[0], HAPPENINGS.every[1]); // o próximo espera o intervalo de sempre
+  if (happening.now?.kind === 'furia') {
+    const B = HAPPENINGS.furia.bonus;
+    if (p.hp > 0) { save.credits += B; petXp(B); persist(); float(p, `+${B} cr · escapou da Fúria`, '#fd4', 2.5); calls.push(FURIA_TALKS.escaped); }
+    else calls.push(FURIA_TALKS.lost);
+  }
+  happening.now = null; heard.n = 0; heard.at = now - HAPPENINGS.furia.gap + 3; // no setor da Poliveira, a primeira fala do sinal vem uns segundos depois de chegar
+}
+
+// ---------- eventos do setor (HAPPENINGS) ----------
+export type Happening = { kind: 'swarm' | 'rock' | 'furia'; x: number; y: number; r: number; until: number; swarm: Enemy[]; rock: Rock | null; foe: Enemy | null };
+/** o evento em andamento (a tela desenha o marcador e o tempo) e quando começa o próximo (-1: ainda não sorteado) */
+export const happening: { now: Happening | null; next: number } = {now: null, next: -1};
+/** segundos até o evento em andamento acabar */
+export const timeLeft = () => happening.now ? Math.max(0, happening.now.until - now) : 0;
+/** o que o Fabrício disse pelo rádio neste quadro, sobre os eventos (vale por um quadro, como events) */
+export const news: string[] = [];
+/** conversas que abrem no painel das missões neste quadro (FURIA_TALKS); vale por um quadro, como events */
+export const calls: Line[][] = [];
+/** as falas do sinal (HAPPENINGS.furia.signals) já ditas nesta visita ao setor, e quando foi a última */
+const heard = {n: 0, at: 0};
+/** tira um inimigo do mapa sem destruí-lo (vai embora); hp 0 para os tiros em voo contra ele se perderem */
+function vanish(e: Enemy) { e.hp = 0; enemies.splice(enemies.indexOf(e), 1); if (p.target === e) p.target = null; }
+/** Começa um evento: a simulação sorteia; o teste chama direto. */
+export function happen(kind: Happening['kind']) {
+  const H = HAPPENINGS, m = map(), o = m.base ?? m.spawn, none = {swarm: [] as Enemy[], rock: null, foe: null};
+  if (kind === 'swarm') {
+    const S = H.swarm, c = place(() => { const r = rnd(S.from, S.to), a = rnd(0, 6.2832); return {x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r}; },
+                                 q => q.x > 300 && q.x < m.w - 300 && q.y > 300 && q.y < m.h - 300, 0);
+    const swarm = Array.from({length: S.count}, () => born(SWARM, c.x + rnd(-S.spread, S.spread), c.y + rnd(-S.spread, S.spread)));
+    enemies.push(...swarm);
+    happening.now = {...none, kind, ...c, r: S.spread * 2, until: now + S.last, swarm};
+    news.push('Um enxame de Drones se formou perto da base. Agressivos, fora do padrão. Disperse-os antes que se espalhem.');
+  } else if (kind === 'furia') {
+    const F = H.furia, st = stats(), {x, y} = F.lair; // sai do canto do setor, do outro lado do portal
+    save.seen = [...save.seen ?? [], 'furia']; persist(); // uma vez por piloto: não volta, nem recarregando a página
+    const foe = born({...FURIA, hp: 5e6, sh: 2e6, reward: 0, r: F.r, speed: st.speed * F.speed, dmg: Math.round(st.maxHp * F.dmg), sight: 1e9, leash: 1e9, enrage: false}, x, y);
+    foe.hostile = true; enemies.push(foe);
+    const exit = m.portals[0]; // o marcador aponta a saída, não ela
+    happening.now = {...none, kind, x: exit.x, y: exit.y, r: PORTAL_R, until: Infinity, foe};
+    events.push({kind: 'braam', x: p.x, y: p.y});
+    calls.push(FURIA_TALKS.appear);
+  } else {
+    const R = H.rock, c = place(() => ({x: rnd(300, m.w - 300), y: rnd(300, m.h - 300)}),
+                                q => dist(q, o) > R.from && !m.portals.some(g => dist(q, g) < PORTAL_R + 300) && !solid(q, 150, false), 0);
+    const rock: Rock = {ore: R.ore, x: c.x, y: c.y, a: rnd(0, 6.28), r: R.r, left: R.left};
+    rocks.push(rock);
+    happening.now = {...none, kind, ...c, r: R.r * SCALE + 60, until: now + R.last, rock};
+    news.push('Um asteroide de Safira entrou no setor, de passagem. Não vai ficar muito tempo.');
+  }
+}
+/** o piloto tem (equipado ou no inventário) um minerador que tira o minério do asteroide raro: sem isso, ele não é sorteado */
+export const canMineRare = () => [...save.mods, ...save.inv].some(k => MODS[k].type === 'mining' && (MODS[k].level ?? 1) >= ORES[HAPPENINGS.rock.ore].level);
+function tickHappening() {
+  const H = HAPPENINGS, h = happening.now, F = H.furia;
+  if (!h && world.map === F.map) { // o setor da Poliveira: o sinal cresce conforme a nave se aproxima do canto, e de lá sai a Fúria
+    if (save.seen?.includes('furia')) return; // ela já apareceu para este piloto: o setor fica só com os Ferrões
+    const d = dist(p, F.lair), next = FURIA_TALKS.signals[heard.n];
+    if (next && d < next.d && now - heard.at >= F.gap) { calls.push(next.lines); heard.n++; heard.at = now; }
+    if (d < F.lair.r) happen('furia');
+    return;
+  }
+  if (!h) {
+    if (happening.next < 0) happening.next = now + rnd(H.first[0], H.first[1]);
+    if (now < happening.next) return;
+    // sorteio entre os eventos deste mapa que fazem sentido agora
+    const kinds = (['swarm', 'rock'] as const).filter(k => H[k].map === world.map && (k !== 'rock' || canMineRare()));
+    if (kinds.length) happen(kinds[Math.floor(rand() * kinds.length)]);
+    return;
+  }
+  const over = now >= h.until;
+  let said = '';
+  if (h.kind === 'swarm') {
+    h.swarm = h.swarm.filter(e => enemies.includes(e));
+    if (!h.swarm.length) {
+      save.credits += H.swarm.bonus; petXp(H.swarm.bonus); persist();
+      float(p, `+${H.swarm.bonus} cr · enxame disperso`, '#fd4', 2.5);
+      said = 'Enxame disperso. Nenhum Drone escapou. Registrado.';
+    } else if (over) { // os que sobram vão embora
+      h.swarm.forEach(vanish);
+      said = 'O enxame se espalhou pelo setor. Não houve como contê-lo.';
+    } else { h.x = h.swarm.reduce((s, e) => s + e.x, 0) / h.swarm.length; h.y = h.swarm.reduce((s, e) => s + e.y, 0) / h.swarm.length; } // o marcador acompanha o enxame
+  } else if (h.kind === 'furia') { // só termina saindo do setor (travel): pelo portal, escapou; destruído, não
+    if (!enemies.includes(h.foe!)) said = 'O contato sumiu dos sensores.';
+  } else if (!h.rock || !rocks.includes(h.rock)) said = 'Asteroide esgotado. Até a última unidade.';
+  else if (over) {
+    rocks.splice(rocks.indexOf(h.rock), 1); if (p.mining === h.rock) { p.mining = null; p.beam = false; }
+    said = 'O asteroide saiu do alcance dos sensores.';
+  }
+  if (said) { news.push(said); happening.now = null; happening.next = now + rnd(H.every[0], H.every[1]); }
 }
 
 /** Retoma de onde o progresso parou (ao abrir o jogo ou entrar com um piloto): a nave volta ao mapa, ao ponto, à vida e ao
@@ -182,10 +274,17 @@ const shoot = (src: Player | Enemy | Pet, r: number, guns: Vec3[], i: number, tg
 };
 
 export function update(dt: number) {
-  events.length = 0; // eventos valem por um quadro
+  events.length = news.length = calls.length = 0; // eventos valem por um quadro
   now += dt;
   const st = stats();
+  const parked = Math.hypot(p.tx - p.x, p.ty - p.y) <= 4; // parada no destino (antes de andar neste quadro)
   const moved = step(p, p.tx, p.ty, st.speed * dt); // vira a nave para onde ela vai; se estiver atacando, a mira corrige abaixo
+  if (p.dash.t >= 0) { // esquiva: o impulso, forte no começo e freando no fim; parada, o destino vai junto (senão ela voltaria)
+    const T = DODGE.dashTime, ease = (u: number) => 1 - (1 - Math.min(1, u)) ** 2, k = (ease((p.dash.t + dt) / T) - ease(p.dash.t / T)) * DODGE.dash;
+    p.x += p.dash.x * k; p.y += p.dash.y * k;
+    if (parked) { p.tx = p.x; p.ty = p.y; }
+    p.dash.t += dt; if (p.dash.t >= T) p.dash.t = -1;
+  }
   const m = map(), base = m.base, boss = m.boss;
   // NPCs: andam devagar pela rota, sem fim, virando aos poucos para a próxima parada (MapDef.npcs)
   npcs.forEach((n, i) => {
@@ -226,6 +325,24 @@ export function update(dt: number) {
     p.hp = Math.min(st.maxHp, p.hp + st.maxHp * st.repair / 100 * dt);
     if (p.hp >= st.maxHp) progress({use: 'repair'}); // o robô encheu o casco (missão de calibração)
   }
+
+  // ---------- flare e esquiva ----------
+  p.flareCd = Math.max(0, p.flareCd - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.ghost = Math.max(0, p.ghost - dt);
+  if (p.flare && !p.flareCd) { // as iscas: os teleguiados por perto perdem a trava e saem tortos, seguindo reto
+    p.flareCd = FLARE.cd;
+    for (const s of strikes) if (s.homing && dist(s.live ? s : s.src, p) < FLARE.reach) { s.homing = false; s.a += (rand() < .5 ? -1 : 1) * rnd(FLARE.veer * .5, FLARE.veer); }
+    for (let k = 0; k < 10; k++) { const a = p.a + Math.PI + rnd(-1.2, 1.2), v = rnd(80, 220); parts.push({x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 1.2, life: 1.2, r: 5, c: '#ffb347'}); }
+    events.push({kind: 'flare', x: p.x, y: p.y});
+  }
+  if (p.dodge && !p.dodgeCd) {
+    p.dodgeCd = DODGE.cd; p.ghost = DODGE.time; events.push({kind: 'dodge', x: p.x, y: p.y});
+    // o impulso vai para onde o piloto guia; com o mouse em cima da nave, de lado (direita de quem voa)
+    const to = p.dodgeTo ?? {x: p.tx, y: p.ty}, dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
+    const [ux, uy] = d > 30 ? [dx / d, dy / d] : [-Math.sin(p.a), Math.cos(p.a)];
+    const cross = Math.cos(p.a) * uy - Math.sin(p.a) * ux; // > 0: para a direita de quem voa (y do mapa cresce para baixo)
+    p.dash = {t: 0, x: ux, y: uy, side: cross >= 0 ? 1 : -1};
+  }
+  p.flare = p.dodge = false; p.dodgeTo = null; // pedido na recarga não fica guardado para depois
 
   // ---------- armas do jogador ----------
   p.cd -= dt;
@@ -427,6 +544,7 @@ export function update(dt: number) {
     shots.splice(i, 1);
     if (q.off) { float(q, 'Miss', '#9ab'); continue; }
     const tg = q.tgt;
+    if (tg === p && p.ghost > 0) { float(p, 'Esquivou', '#9ef', .6); continue; } // na esquiva, o tiro atravessa
     float(tg, '-' + q.dmg, q.c);
     if (q.missile) explode(q, 6);
     events.push({kind: 'hit', x: tg.x, y: tg.y, at: {x: q.x, y: q.y, h: q.h}, a: q.a, onPlayer: tg === p, shielded: tg.sh > 0});
@@ -467,7 +585,7 @@ export function update(dt: number) {
     // distância da nave até o trecho percorrido neste quadro (o de fragmentação passa por ela sem bater; dos fragmentos de
     // uma explosão, só o primeiro que acerta causa dano)
     const vx = s.x - x0, vy = s.y - y0, f = clamp(((p.x - x0) * vx + (p.y - y0) * vy) / (vx * vx + vy * vy || 1), 0, 1);
-    if (!safe && !s.burst && !s.frag?.hit && Math.hypot(p.x - x0 - vx * f, p.y - y0 - vy * f) < st.r * SCALE * .7) {
+    if (!safe && p.ghost <= 0 && !s.burst && !s.frag?.hit && Math.hypot(p.x - x0 - vx * f, p.y - y0 - vy * f) < st.r * SCALE * .7) {
       strikes.splice(i, 1);
       if (s.frag) s.frag.hit = true;
       events.push({kind: 'hit', x: p.x, y: p.y, at: {x: s.x, y: s.y, h: 10}, a: s.a, onPlayer: true, shielded: p.sh > 0});
@@ -490,7 +608,7 @@ export function update(dt: number) {
     explode(p, st.r); shots.length = 0; strikes.length = 0;
     const SPAWN = MAPS[HOME].spawn; // renasce sempre na base do mapa inicial, esteja onde estiver
     if (world.map !== HOME) travel(HOME, SPAWN.x, SPAWN.y);
-    Object.assign(p, {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, hp: st.maxHp, sh: st.maxSh, target: null, firing: false, extra: [], launch: null, mis: [], mleft: true, mining: null, beam: false, lastHit: -99, lastShot: -99, fight: 0, fixAt: -99, fixing: false});
+    Object.assign(p, {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, hp: st.maxHp, sh: st.maxSh, target: null, firing: false, extra: [], launch: null, mis: [], mleft: true, mining: null, beam: false, lastHit: -99, lastShot: -99, fight: 0, fixAt: -99, fixing: false, ghost: 0, flare: false, dodge: false, dash: {t: -1, x: 0, y: 0, side: 1}});
     for (const q of pets) q.hp = 0;
     p.deaths++; // input.ts usa isso para soltar o botão do mouse
     persist(); // a posição salva passa a ser a da base: recarregar a página não devolve a nave ao lugar onde morreu
@@ -510,6 +628,7 @@ export function update(dt: number) {
   });
   while (rocks.length < cur.asteroids) rocks.push(rock0(seeded));
   seeded = true;
+  tickHappening();
   for (let i = parts.length; i--;) { const q = parts[i]; q.x += q.vx * dt; q.y += q.vy * dt; if ((q.t -= dt) <= 0) parts.splice(i, 1); }
   for (let i = texts.length; i--;) { texts[i].y -= 30 * dt; if ((texts[i].t -= dt) <= 0) texts.splice(i, 1); }
 }

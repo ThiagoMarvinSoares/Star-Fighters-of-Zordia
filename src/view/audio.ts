@@ -107,11 +107,78 @@ export function ui(kind: 'buy' | 'sell') {
   });
 }
 
+// A buzina grave de trailer de cinema (o "BRAAAM"), quando a Fúria entra no setor. Afinada na página de teste, com a
+// predefinição que o autor escolheu: tom 41 Hz, 4,2 s, inchar 0,6 s, brilho 1.100 Hz, peso 5, naipe 18 cents, sub-grave
+// 70%, espaço 55%, uma batida. Cinco dente-de-serra desafinadas (o naipe de metais), oitava e quinta por cima, um
+// sub-grave e um sopro de ruído, passando por distorção e por um filtro que abre e fecha (o "inchar"); o tom cai um pouco
+// no fim, e um eco de sala grande dá o tamanho.
+const BRAAM = {pitch: 41, dur: 4.2, swell: .6, open: 1100, drive: 5, spread: 18, sub: 70, space: 55, vol: 2.2};
+let hall: ConvolverNode | undefined;
+function braam(a: AudioContext) {
+  const B = BRAAM, t0 = a.currentTime + .05, end = t0 + B.dur;
+  if (!hall) { // eco: ruído que decai em 3,5 s, feito uma vez
+    const len = a.sampleRate * 3.5, ir = a.createBuffer(2, len, a.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+    hall = a.createConvolver(); hall.buffer = ir; hall.connect(master);
+  }
+  const mix = a.createGain(); mix.gain.value = .22;
+  const shaper = a.createWaveShaper(), n = 1024, curve = new Float32Array(n), k = 1 + B.drive * 1.6;
+  for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(k * x) / Math.tanh(k); }
+  shaper.curve = curve; shaper.oversample = '4x';
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 5;
+  lp.frequency.setValueAtTime(90, t0); lp.frequency.exponentialRampToValueAtTime(B.open, t0 + B.swell);
+  lp.frequency.exponentialRampToValueAtTime(B.open * .45, t0 + B.swell + B.dur * .35); lp.frequency.exponentialRampToValueAtTime(80, end);
+  const amp = a.createGain();
+  amp.gain.setValueAtTime(0, t0); amp.gain.linearRampToValueAtTime(B.vol, t0 + Math.min(.12, B.swell * .5));
+  amp.gain.setTargetAtTime(B.vol * .7, t0 + B.swell, B.dur * .25); amp.gain.setTargetAtTime(0, t0 + B.dur * .55, B.dur * .14);
+  const dry = a.createGain(), wet = a.createGain(); dry.gain.value = 1 - B.space / 200; wet.gain.value = B.space / 100 * .7;
+  mix.connect(shaper).connect(lp).connect(amp); amp.connect(dry).connect(master); amp.connect(wet).connect(hall);
+  const osc = (type: OscillatorType, f: number, gain: number, cents = 0) => {
+    const o = a.createOscillator(), g = a.createGain(); o.type = type; g.gain.value = gain; o.detune.value = cents;
+    o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * .96, end);
+    o.connect(g).connect(mix); o.start(t0); o.stop(end + .1);
+  };
+  for (const c of [-1, -.5, 0, .5, 1]) osc('sawtooth', B.pitch, .5, c * B.spread);
+  osc('sawtooth', B.pitch * 2, .18, B.spread * .3); osc('square', B.pitch * 1.5, .08); osc('sine', B.pitch / 2, B.sub / 100 * 1.6);
+  const s = a.createBufferSource(), bp = a.createBiquadFilter(), ng = a.createGain();
+  s.buffer = hiss; bp.type = 'bandpass'; bp.frequency.value = B.pitch * 8; bp.Q.value = 1.5; ng.gain.value = .12;
+  s.connect(bp).connect(ng).connect(mix); s.start(t0, 0, Math.min(B.dur, hiss.duration));
+}
+
+// Flare, como nos jogos de guerra: uma rajada de estalos secos, um por isca ejetada, alternando os lados, cada um com um
+// baque grave por baixo; e o chiado da queima, que dura um pouco mais e some. Os campos são os mesmos da página de teste
+// do som ("Copiar valores" lá dá um objeto que entra direto aqui): pops = estalos, gap = ritmo (s), jitter =
+// irregularidade (s), side = abertura entre os lados, tone = brilho do estalo (Hz), snap = secura (ms), thump = baque (%),
+// burn = volume da queima (%), tail = duração da queima (s).
+const FLARE_SND = {pops: 6, gap: .19, jitter: .025, side: .35, tone: 2500, snap: 55, thump: 60, burn: 12, tail: 1.4};
+function flareSound(a: AudioContext, vol: number, pan: number) {
+  const t0 = a.currentTime, F = FLARE_SND;
+  for (let i = 0; i < F.pops; i++) {
+    const t = t0 + i * F.gap + Math.random() * F.jitter, v = vol * Math.max(.1, 1 - i * .06), pn = a.createStereoPanner();
+    pn.pan.value = clamp(pan + (i % 2 ? F.side : -F.side), -1, 1); pn.connect(master);
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); // o estalo: ruído curtíssimo, em banda
+    s.buffer = hiss; f.type = 'bandpass'; f.frequency.value = F.tone * rnd(.75, 1.25); f.Q.value = .9;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + F.snap / 1000);
+    s.connect(f).connect(g).connect(pn); s.start(t, Math.random() * 2, F.snap / 1000 + .01);
+    if (!F.thump) continue;
+    const o = a.createOscillator(), og = a.createGain(); // o baque
+    o.type = 'sine'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(55, t + .06);
+    og.gain.setValueAtTime(v * F.thump / 100, t); og.gain.exponentialRampToValueAtTime(.001, t + .07);
+    o.connect(og).connect(pn); o.start(t); o.stop(t + .08);
+  }
+  if (!F.burn) return;
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); // a queima
+  s.buffer = hiss; f.type = 'highpass'; f.frequency.value = 3500;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol * F.burn / 100, t0 + .15); g.gain.exponentialRampToValueAtTime(.001, t0 + F.tail);
+  s.connect(f).connect(g).connect(master); s.start(t0, Math.random(), Math.min(hiss.duration - 1, F.tail + .1));
+}
+
 // chamado a cada quadro, depois da simulação
 export function playEvents() {
   if (!ac || ac.state !== 'running') return;
   let n = 0;
   for (const e of events) {
+    if (e.kind === 'braam') { braam(ac); continue; } // ouvida no mapa todo, sem distância
     const dx = e.x - p.x, near = 1 - Math.hypot(dx, e.y - p.y) / HEAR; // 1 = em cima do jogador, 0 = fora de alcance
     if (near <= 0 || ++n > MAX_PER_FRAME) continue;
     const pan = clamp(dx / 700, -1, 1), k = rnd(.94, 1.06); // k varia o tom para sons seguidos não soarem idênticos
@@ -138,6 +205,8 @@ export function playEvents() {
       } else if (sample(ac, 'impactMetal', .3 * near, pan, k)) continue; // tiro no casco
       noise(ac, 3000, 800, .07, .18 * near, pan);
     }
+    else if (e.kind === 'flare') flareSound(ac, .9 * near, pan);
+    else if (e.kind === 'dodge') noise(ac, 500, 3500, .22, .3 * near, pan); // um sopro rápido, subindo
     else { // explosão em camadas: estouro (arquivo tocado devagar, para ficar grave e longo), grave de arquivo,
            // um sub-grave sintetizado que desce e uma cauda de ruído que demora a sumir. Nave maior = mais lento e longo.
       const big = e.r >= 30, vol = Math.min(1, .6 + e.r / 50) * near, tail = big ? 2.2 : 1.4;

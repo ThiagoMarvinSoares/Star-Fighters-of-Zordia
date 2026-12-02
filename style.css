@@ -211,6 +211,7 @@ canvas{display:block;cursor:crosshair}
 #hotbar{position:fixed;left:50%;bottom:calc(26px * var(--ui,1));transform:translateX(-50%) scale(var(--ui,1));transform-origin:bottom center;display:flex;gap:6px}
 #hotbar button{position:relative;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
 #hotbar button:disabled{opacity:.45;cursor:default}
+#hotbar button.gap{margin-left:14px}
 #hotbar button:hover:enabled{border-color:#6cf}
 #hotbar button.on{border-color:#4cf;box-shadow:0 0 10px #4cf9,inset 0 0 8px #4cf5}
 #hotbar button span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
@@ -317,6 +318,9 @@ canvas{display:block;cursor:crosshair}
   padding:7px 11px;border-left:3px solid #ffd45a;background:#0b1220cc;font:13px/1.35 system-ui,'Segoe UI',sans-serif;color:#fff;pointer-events:none}
 #goal small{display:block;color:#ffd45a;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 #goal em{display:block;margin-top:3px;color:#7f97b0;font-size:11px;font-style:normal}
+#goal .ev small{color:#5ad1ff}
+#goal .ev.furia small{color:#ff4d6d}
+#goal small + .ev, #goal em + .ev{margin-top:7px;padding-top:7px;border-top:1px solid #ffffff1f}
 #hud{left:12px;top:12px;transform:scale(var(--ui,1));transform-origin:top left;--edge:#3cdcff;--glow:#3cdcff59}
 #target{left:50%;top:12px;transform:translateX(-50%) scale(var(--ui,1));transform-origin:top center;--edge:#ff6a5a;--glow:#ff6a5a59}
 #target .pt{background:#ff6a5a99}

@@ -6,7 +6,7 @@ Guia para criar histórias no Star Fighters of Zordia: missões, conversas e per
 
 | Arquivo | O que tem |
 |---|---|
-| `src/game/missions.ts` | a lista `MISSIONS` (o conteúdo), os nomes dos personagens (`NAMES`) e o motor que faz tudo funcionar |
+| `src/game/missions.ts` | a lista `MISSIONS` (o conteúdo), as conversas soltas do evento da Fúria (`FURIA_TALKS`), os nomes dos personagens (`NAMES`) e o motor que faz tudo funcionar |
 | `src/ui/missions.ts` | o painel de conversa, o painel de objetivo, o menu de missões e os retratos (`FACES`) |
 | `public/characters/*.jpg` | as fotos dos personagens |
 | `src/view/render.ts` | o "!" sobre a estação, o cenário das missões, o marcador de alvo (anel, minimapa e seta) e a lista de retratos carregados na tela de carregamento (`preloadImages`) |
@@ -90,7 +90,8 @@ Os lugares ficam em `PLACES`, em `src/game/missions.ts`: `{map, x, y, r}`. O min
 | Mapa | Tamanho | O que tem |
 |---|---|---|
 | `outer` (Outer Space) | 9000 × 6000 | a base em (600, 600); os inimigos ficam mais fortes com a distância dela: Drones e Drones Alfa perto, Raiders e Raiders Elite no fundo; minério: Ametista e Turquesa; a nave de Elyra no canto inferior direito, com dois Raiders Elite de guarda (`guards`, em `data.ts`: mudou a nave de lugar, mude os guardas); portal para as Rotas Silenciosas no canto inferior esquerdo (600, 5400) |
-| `silent` (Rotas Silenciosas) | 9000 × 6000 | o fim de jogo, sem base. Mesmo padrão a partir da chegada (700, 700): Drones Elite (passivos) perto, Dreadnoughts no meio (a partir de uns 3.200), Dreadnoughts Prime no fundo (a partir de uns 6.500) e o Leviatã no canto oposto (8200, 5300); minério: Turquesa e Safira. Fundo escuro; portal de volta em (420, 420). É onde fica Wuthering Heights |
+| `silent` (Rotas Silenciosas) | 9000 × 6000 | o fim de jogo, sem base. Mesmo padrão a partir da chegada (700, 700): Drones Elite (passivos) perto, Dreadnoughts no meio (a partir de uns 3.200), Dreadnoughts Prime no fundo (a partir de uns 6.500) e o Leviatã no canto oposto (8200, 5300); minério: Turquesa e Safira. Fundo escuro; portal de volta em (420, 420) e portal para o setor da Poliveira no fundo (8600, 4300), fora do alcance do Leviatã. É onde fica Wuthering Heights |
+| `poliveira` (Setor Desconhecido, nome provisório) | 9000 × 6000 | a área depois do Leviatã, sem base e ainda sem história: só Ferrões (`{kill: 'ferrao'}`), no mapa todo; um pouco de Safira; portal de volta em (420, 420) |
 
 Para um mapa novo: a chave em `MapKey`, a descrição em `MAPS` e um portal de cada lado (o teste confere que cada portal leva para dentro do mapa de destino, longe dos portais de lá). O fundo vai em `public/bg/` e é carregado na tela de carregamento.
 
@@ -168,6 +169,18 @@ O nome de cada sequência abre e fecha a lista das missões dela. Ao lado do nom
 ## Cenário de missão
 
 Objetos que existem no mapa por causa de uma missão ficam em `scenery()`: cada um é `{id, x, y, r, model, label, spin, a}`, com `model` sendo um arquivo da biblioteca (`ships/scout`, `bases/base_anel`...). A função decide, pelo progresso salvo, o que aparece e onde. Para algo se mexer no meio de uma conversa, marque em `cue` o índice da fala de `end` que dispara o movimento (a tela chama `cue()` ao mostrá-la) e calcule a posição em `scenery()` a partir dessa hora. Eles são só visuais: não colidem nem atiram.
+
+## Eventos do setor
+
+Fora das missões, de tempos em tempos acontece algo no mapa em que o piloto está (`HAPPENINGS`, em `src/game/data.ts`; a lógica em `happen()` e `tickHappening()`, em `src/game/sim.ts`). Um por vez, sorteado entre os eventos daquele mapa (`map` de cada um) que fazem sentido no momento: o primeiro uns 2 minutos depois de abrir o jogo, os seguintes de 4 a 6 minutos depois do fim do anterior. O Fabrício avisa pelo rádio (legenda no topo, a lista `news`), um marcador (anel, seta na borda e losango no minimapa) leva até lá, e o painel de objetivo mostra o evento. Sair do mapa encerra o evento em andamento.
+
+| Evento | Mapa | O que é | Fim |
+|---|---|---|---|
+| `swarm` (enxame) | Outer Space | 8 Drones do Enxame (`SWARM`: Drones Alfa que atacam quem chega perto), juntos na faixa dos Drones; marcador ciano, que acompanha o enxame | destruir todos em 2,5 min paga um bônus; senão, os que sobram vão embora |
+| `rock` (asteroide raro) | Outer Space | um asteroide de Safira, maior e mais cheio, longe da base; só é sorteado para quem tem o Minerador Mk3, equipado ou no inventário (`canMineRare`); marcador ciano | some em 2 min ou quando esgota |
+| `furia` (caçada) | setor da Poliveira | não é sorteada. Ao entrar no setor, o Fabrício começa a captar um sinal estranho: uma conversa ao chegar e outras conforme a nave se aproxima do canto inferior direito, sem nunca mandar sair. São conversas soltas, no mesmo painel das missões (retrato, nome, "Próximo"), com o Comandante entrando também; ficam em `FURIA_TALKS`, em `src/game/missions.ts`, no formato das falas de missão, e abrem em fila, depois da conversa que estiver aberta. Quando a nave chega perto do canto (`lair`), a Fúria (a nave da Poliveira) sai de lá com a buzina grave (`braam`, em `src/view/audio.ts`) e caça o piloto, um pouco mais rápida que a nave dele e com dano proporcional à vida dela. Não dá para vencê-la. Só então o Fabrício manda sair. Marcador vermelho, apontando a saída. **Uma vez por piloto** (fica salvo em `save.seen`): depois, nem ela nem as conversas do sinal voltam | sem tempo: só acaba saindo do setor. Pelo portal paga um bônus e abre a conversa sobre o que foi aquilo (`escaped`); destruído, sem bônus (`lost`) |
+
+As falas dos avisos seguem as regras abaixo: curtas, de dentro do jogo, na voz do Fabrício. O que fazer (teclas, marcador) vai no painel. Nelas, a Fúria é um contato desconhecido: ele ainda não sabe o que ela é nem de quem é.
 
 ## Criar um personagem
 
