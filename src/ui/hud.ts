@@ -53,6 +53,9 @@ function panel(id: string) {
   };
 }
 const mine = panel('hud'), theirs = panel('target');
+// a altura do painel do jogador muda (a linha de estado quebra com créditos longos): o objetivo da missão (#goal, style.css) fica logo abaixo dela
+const hudEl = document.getElementById('hud')!;
+new ResizeObserver(() => document.body.style.setProperty('--hud-h', hudEl.offsetHeight + 'px')).observe(hudEl);
 onModelLoaded(() => { for (const q of panels) q.last.model = ''; }); // um modelo pode ter chegado: refaz os retratos
 
 export function syncHud() {
