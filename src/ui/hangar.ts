@@ -5,7 +5,7 @@
 // As regras de compra, venda e equipar ficam em state.ts; aqui é só a tela.
 import { SHIPS, FLEET, MODS, ORES, ORE_STACK, LABEL, SLOT, SLOT_ONE, MODEL_DIR, ACCURACY, PET_LEVELS } from '../game/data.ts';
 import type { ModDef, ModKey, ModType, OreKey, ShipDef, ShipKey } from '../game/data.ts';
-import { save, stats, count, freeSlot, buyMod, sellMod, equip, unequip, buyShip, useShip, cargoUsed, cargoValue, sellOre, sellCargo, atBase, levelOf, petAt, petLabel, renamePet, PET_NAME } from '../game/state.ts';
+import { save, stats, count, freeSlot, buyMod, sellMod, equip, unequip, autoEquip, buyShip, useShip, cargoUsed, cargoValue, sellOre, sellCargo, atBase, levelOf, petAt, petLabel, renamePet, PET_NAME } from '../game/state.ts';
 import { keys } from '../game/util.ts';
 import { TILT } from '../view/camera.ts';
 import { createStage, iconOf, onModelLoaded } from '../view/ships3d.ts';
@@ -134,7 +134,7 @@ function slotGroups() {
       `<div class="cells">${idx.map(i => cell('mods', i, save.mods[i])).join('')}${empties(st.slots[t] - idx.length)}</div>`}</section>`;
   });
   const tabs = `<nav class="tabs subs">${keys(SUBS).map(s => `<button data-sub="${s}"${s === sub ? ' class="on"' : ''}>${SUBS[s][0]}</button>`).join('')}</nav>`;
-  return tabs + (groups.join('') || `<p class="none">A ${SHIPS[save.ship].name} não tem slots de ${SUBS[sub][0]}. ${sub === 'pet' ? 'A Corvette leva 1, o Cruiser 2 e o Interceptor 3.' : ''}</p>`);
+  return tabs + (groups.join('') || `<p class="none">A nave ${SHIPS[save.ship].name} não tem slots de ${SUBS[sub][0]}. ${sub === 'pet' ? 'Slots de P.E.T.: Corvette 1, Cruiser 2, Interceptor 3.' : ''}</p>`);
 }
 // detalhes e ações do item selecionado; a caixa tem altura fixa, com ou sem seleção
 // minério do porão no inventário: empilhado em packs de ORE_STACK, uma casa por pack, com a quantidade no canto
@@ -188,7 +188,9 @@ function inventory() {
   const n = save.inv.filter(k => types.includes(MODS[k].type)).length;
   return `<aside><h4>${svg(I.slots)}Inventário<em>${n}</em></h4><div class="inv">${ores ? oreGroup(top === 'ore') : ''}${groups}</div>${detail()}</aside>`;
 }
-const gearTab = () => `<div class="gear">${shipPane(save.ship)}<div class="mid">${slotGroups()}</div>${inventory()}</div>`;
+// embaixo da nave: equipar o melhor de cada tipo de uma vez (autoEquip), para depois de trocar de nave ou de muitas compras
+const autoBtn = () => `<button class="buy auto" data-auto ${atBase() ? 'title="Põe na nave os melhores itens de cada tipo, até encher os slots"' : off(away())}>Equipar o melhor</button>`;
+const gearTab = () => `<div class="gear"><div>${shipPane(save.ship)}${autoBtn()}</div><div class="mid">${slotGroups()}</div>${inventory()}</div>`;
 
 // ---------- aba Naves ----------
 // mesmo desenho da aba Equipamento: a nave escolhida grande à esquerda; à direita a lista de naves, com comprar
@@ -325,6 +327,7 @@ el.onclick = ev => {
     if (oreSel && (d.do === 'sellpack' ? sellOre(oreSel.ore, oreSel.n) : sellCargo())) { ui('sell'); oreSel = null; }
   }
   else if (d.sub) { sub = d.sub as Sub; sel = null; oreSel = null; asking = false; } // o item selecionado pode não estar na lista nova
+  else if (d.auto !== undefined) { if (autoEquip()) ui('buy'); sel = null; asking = false; }
   else if (d.fold) openIn.set(listOf(d.fold), b.classList.contains('shut') ? d.fold : ''); // estava fechado: abre (e fecha o outro aberto)
   else if (d.do) act(d.do);
   else if (d.shipPick) shown = d.shipPick as ShipKey;
@@ -351,9 +354,9 @@ export const toggleShop = (on: boolean, at?: Tab) => {
   if (on) { sel = null; oreSel = null; shown = save.ship; renderShop(); raf = requestAnimationFrame(spin); }
 };
 
-// botão ao lado da barra de atalhos: abre e fecha o inventário/hangar em qualquer lugar (o mesmo que a tecla B)
+// botão no canto superior direito: abre e fecha o inventário/hangar em qualquer lugar (o mesmo que a tecla B)
 const bag = document.createElement('button');
-bag.id = 'bag'; bag.title = 'Inventário e hangar (B)'; bag.tabIndex = -1; bag.innerHTML = svg(I.slots) + '<span>B</span>';
+bag.id = 'bag'; bag.title = 'Inventário e hangar (B)'; bag.tabIndex = -1; bag.innerHTML = svg(I.slots) + '<span>Hangar</span>';
 bag.addEventListener('mousedown', ev => ev.preventDefault()); // sem foco: senão o Espaço "clicaria" nele
 bag.onclick = () => toggleShop(!shopOpen());
 document.body.append(bag);

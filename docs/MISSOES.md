@@ -214,7 +214,7 @@ As falas dos avisos seguem as regras abaixo: curtas, de dentro do jogo, na voz d
 - **Cargo:** Supervisor de Operações da Base Outer Space. Patente: Oficial de Frota. Organização: Aliança de Zordia. Superior direto: o Comandante Huedro.
 - **Especialidade:** pesquisa, análise e coordenação operacional.
 - **Personalidade:** extremamente cético e questionador; analítico, observador e racional; não acredita em teorias sem evidências; exigente com os pilotos e com a equipe técnica; prefere dados e resultados a explicações; questiona até as decisões do próprio comandante.
-- **Voz:** seco, preciso, cobra números ("Nem dezenove, nem estimativa. Vinte."), chama o Huedro de "Comandante" e implica com a falta de dados nas ordens dele. Pede as coisas com motivo (amostras para análise, registros de combate) e paga o "preço justo", não por generosidade.
+- **Voz:** seco, preciso, cobra números ("Nem dezenove, nem uma estimativa. Vinte."), chama o Huedro de "Comandante" e implica com a falta de dados nas ordens dele. Pede as coisas com motivo (amostras para análise, registros de combate) e paga o "preço justo", não por generosidade.
 - **Papel:** depois do tutorial, é quem passa as missões. Diante do inexplicável, procura a explicação racional e admite quando não tem uma ("Não sei. Ainda.").
 
 ### Elyra

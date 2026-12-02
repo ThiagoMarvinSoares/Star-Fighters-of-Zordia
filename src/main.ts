@@ -13,6 +13,7 @@ import { playEvents, preloadSounds } from './view/audio.ts';
 import { syncHud } from './ui/hud.ts';
 import { enter } from './ui/account.ts';
 import { syncMissions } from './ui/missions.ts';
+import { syncPortal } from './ui/portal.ts';
 /** tamanho fixo do hangar, em px CSS antes da escala (igual a width e height do #shop em style.css) */
 const SHOP_W = 1200, SHOP_H = 720;
 
@@ -48,6 +49,7 @@ addEventListener('resize', resize); resize();
 // Título do mapa: surge e some sozinho (animação no style.css), ao carregar a página e a cada troca de mapa.
 function showMapTitle(name: string) {
   const el = document.createElement('div');
+  document.getElementById('map-title')?.remove(); // trocou de mapa antes de o título anterior sumir: fica só o de agora
   el.id = 'map-title'; el.textContent = name;
   el.addEventListener('animationend', () => el.remove());
   document.body.append(el);
@@ -95,6 +97,7 @@ requestAnimationFrame(function loop(ts) {
   syncHotbar();
   syncHud();
   syncMissions();
+  syncPortal();
   playEvents();
   requestAnimationFrame(loop);
 });

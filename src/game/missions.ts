@@ -112,15 +112,15 @@ export const MISSIONS: Mission[] = [
     id: 'amostras', title: 'Amostras para análise', giver: 'fabricio', gift: ['D1'],
     start: [
       'Eu questiono o que não vem acompanhado de dados, Comandante. As suas ordens raramente vêm.',
-      'Sou o Fabrício, supervisor de operações desta base. Estou analisando a composição dos asteroides do setor e preciso de amostras. Leituras a distância não me bastam: quero o minério na bancada.',
+      'Sou o Fabrício, supervisor de operações desta base. Estou analisando a composição dos asteroides do setor e preciso de amostras.',
       'Começamos pela Ametista, a mais comum. Turquesa e Safira são mais duras e valem mais, mas exigem mineradores melhores e ficam em áreas mais perigosas. Uma coisa de cada vez.',
       'Mandei instalar um Minerador Mk1 na sua nave. Não é presente: é equipamento de trabalho. Encoste num asteroide roxo e ele faz a extração sozinho.',
-      'Traga vinte unidades de Ametista para análise. Nem dezenove, nem estimativa. Vinte.',
+      'Traga vinte unidades de Ametista para análise. Nem dezenove, nem uma estimativa. Vinte.',
     ],
     goal: {mine: 'purple', count: 20}, text: 'Extraia 20 de Ametista para análise', hint: 'Clique num asteroide roxo para minerar',
     end: [
       'Vinte unidades. Deixe-me ver...',
-      'Pureza dentro do esperado, nenhum traço de contaminação orgânica. Os Drones ainda não chegaram a esses asteroides. Isso é um dado, e dados me deixam de bom humor.',
+      'Pureza dentro do esperado, nenhum traço de contaminação orgânica. Os Drones ainda não chegaram a esses asteroides.',
       'As amostras ficam comigo. O pagamento é pelo transporte, não por generosidade.',
       'O resto do que você extrair, venda no hangar. A partir de agora, as missões passam por mim. Traga resultados e vamos nos entender bem.',
     ],
@@ -277,7 +277,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'calibracao-mira', title: 'Calibração: mira', giver: 'fabricio', next: 'calibracao-misseis', report: 'field',
     start: [
-      'Antes de te mandar mais longe, preciso de leituras de cada sistema da sua nave. Calibração de fábrica não me serve: quero dados de campo.',
+      'Antes de mandar você mais longe, preciso de leituras de cada sistema da sua nave.',
       'Começamos pela mira automática. Ligada, ela trava sozinha no inimigo mais próximo ao alcance e abre fogo enquanto você pilota. Destrua três inimigos com ela ligada.',
       ['huedro', 'Traduzindo o Fabrício: aperte T e deixe a nave trabalhar. Aperte de novo para desligar.'],
     ],
@@ -301,7 +301,6 @@ export const MISSIONS: Mission[] = [
       'Agora o robô de reparo. Toda nave da Aliança sai com um, e quase nenhum piloto sabe usar direito.',
       'Ele conserta o casco em qualquer lugar, mas só com a nave parada e fora de combate. Começa sozinho depois de alguns segundos, ou na hora, pela casa da chave na barra de atalhos.',
       'Leve algum dano, saia da luta, pare a nave e deixe o casco encher até o fim.',
-      ['huedro', '"Leve algum dano." Só o Fabrício transforma levar tiro em procedimento.'],
     ],
     goal: {use: 'repair', count: 1}, text: 'Encha o casco com o robô de reparo', hint: 'Fora da base, com a nave parada e fora de combate',
     end: ['Casco em cem por cento, sem passar pela base. O robô está calibrado.'],
@@ -311,11 +310,10 @@ export const MISSIONS: Mission[] = [
     id: 'calibracao-esquiva', title: 'Calibração: esquiva', giver: 'fabricio', next: 'calibracao-navegacao', report: 'field',
     start: [
       'Esquiva. A nave dá um impulso curto para o lado e, por meio segundo, nada que vem na direção dela acerta.',
-      'Meio segundo é pouco: esquivou cedo, levou o tiro do mesmo jeito. Provoque um Drone e esquive no instante do disparo. Três vezes.',
+      'Meio segundo é pouco: quem se esquiva cedo leva o tiro do mesmo jeito. Provoque um Drone e esquive-se no instante do disparo. Três vezes.',
       ['huedro', 'Eu fiz esse teste quando era cadete. Errei as duas primeiras.'],
-      'Três, Comandante. Está no seu relatório.',
     ],
-    goal: {use: 'dodge', count: 3}, text: 'Esquive de 3 ataques', hint: 'Shift no instante do disparo: a nave vai para o lado do mouse',
+    goal: {use: 'dodge', count: 3}, text: 'Esquive-se de 3 ataques', hint: 'Shift no instante do disparo: a nave vai para o lado do mouse',
     end: ['Três ataques, nenhum impacto registrado. O seu tempo de reação está dentro da margem.'],
     reward: {credits: 300},
   },
@@ -323,7 +321,7 @@ export const MISSIONS: Mission[] = [
     id: 'calibracao-navegacao', title: 'Calibração: navegação', giver: 'fabricio', next: 'patrulha', report: 'field', find: true,
     start: [
       'Último sistema: navegação. Acima do minimapa fica a sua posição, em X e Y. A grade do mapa marca de mil em mil.',
-      `Vou te passar um ponto sem marcador, só as coordenadas: X ${PLACES['baliza'].x}, Y ${PLACES['baliza'].y}. Chegue lá pelos números. É assim que vou te mandar a lugares que ninguém mapeou.`,
+      `Vou lhe passar um ponto sem marcador, só as coordenadas: X ${PLACES['baliza'].x}, Y ${PLACES['baliza'].y}. Chegue lá pelos números. É assim que vou mandar você a lugares que ninguém mapeou.`,
     ],
     goal: {reach: 'baliza'}, text: `Chegue a X ${PLACES['baliza'].x} · Y ${PLACES['baliza'].y}`, hint: 'Sem marcador: compare com a sua posição, acima do minimapa',
     end: [
@@ -335,7 +333,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'patrulha', title: 'Patrulha', giver: 'fabricio', next: 'cascos-contaminados',
     start: [
-      'Primeiro contrato. Os Drones estão aparecendo mais perto da base do que o normal. Não sei por quê, e não gosto de não saber.',
+      'Primeiro contrato. Os Drones estão aparecendo mais perto da base do que o normal. Ainda não sei por quê.',
       'Derrube dez e me traga os registros de combate.',
       ['huedro', 'E se algum vier atrás de você, volte para a base. Ninguém aqui ganha medalha por teimosia.'],
     ],
@@ -351,7 +349,7 @@ export const MISSIONS: Mission[] = [
     start: [
       'Agora os Raiders. Os cascos têm marcas de expedições humanas antigas, mas com tecido orgânico crescendo por cima das placas.',
       'Quero saber se é uma tripulação que enlouqueceu ou outra coisa no controle. Derrube oito; eu analiso os destroços pelos seus sensores.',
-      ['huedro', 'Eles atiram de volta, piloto. E lançam míssil: quando aparecer o risco vermelho, saia da linha.'],
+      ['huedro', 'Eles atiram de volta, piloto. E lançam mísseis: quando aparecer o risco vermelho, saia da linha.'],
     ],
     goal: {kill: 'raider', count: 8}, text: 'Destrua 8 Raiders', hint: 'Ficam longe da base; Raiders Elite também contam',
     end: [
@@ -367,11 +365,11 @@ export const MISSIONS: Mission[] = [
     id: 'calibracao-flare', title: 'Calibração: flare', giver: 'fabricio', next: 'frequencias', report: 'field',
     start: [
       'Mais uma coisa nos seus registros. Os Raiders Elite lançam um míssil diferente: ele corrige o curso e persegue a nave.',
-      'A sua nave carrega iscas de calor. Soltas na hora certa, o míssil perde a trava e segue reto. Quero ver isso funcionar duas vezes.',
+      'A sua nave carrega iscas de calor. Soltas na hora certa, elas fazem o míssil perder a trava e seguir reto. Quero ver isso funcionar duas vezes.',
       ['huedro', 'E se a isca falhar, piloto, a esquiva continua lá. Use as duas.'],
     ],
     goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: 'F solta as iscas e desvia os teleguiados por perto; os Raiders Elite ficam no fundo do setor',
-    end: ['Duas travas perdidas para as iscas. O sistema de guiagem deles é bom, mas não distingue calor de casco. Anotado.'],
+    end: ['Duas travas perdidas para as iscas. O sistema de guiagem deles é bom, mas não distingue calor de casco.'],
     reward: {credits: 1000},
   },
   {
@@ -385,7 +383,7 @@ export const MISSIONS: Mission[] = [
       'Trinta. Deixe-me ver...',
       'Há um ruído preso no cristal. Uma frequência fraca, repetida, que não vem de nenhum equipamento da Aliança.',
       ['huedro', 'Uma mensagem?'],
-      'Um padrão. Mensagem é uma conclusão, e eu ainda não tenho uma. As amostras ficam comigo.',
+      'Um padrão. Mensagem é uma conclusão, e eu ainda não tenho uma.',
     ],
     take: {cyan: 30}, reward: {credits: 3500},
   },

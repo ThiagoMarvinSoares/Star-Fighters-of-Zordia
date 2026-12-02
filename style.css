@@ -110,6 +110,7 @@ canvas{display:block;cursor:crosshair}
 #shop .tabs .badge{display:inline-block;min-width:16px;margin-left:6px;padding:0 4px;border-radius:8px;background:#ffd45a;color:#000;font-style:normal;font-size:10px;line-height:16px;text-align:center}
 #shop .buy{padding:5px 10px;border:1px solid var(--c);background:linear-gradient(#1c8fc0,#0e5a86);color:#fff;font-weight:600}
 #shop .buy:hover:enabled{box-shadow:0 0 10px #3cdcff99}
+#shop .auto{display:block;width:100%;margin-top:8px;padding:9px;font-size:13px}
 #shop .sell{padding:5px 8px;border:1px solid #ff8a5a80;color:#ffb08a;font-size:12px}
 #shop .sell:hover{background:#ff8a5a1f}
 
@@ -162,15 +163,14 @@ canvas{display:block;cursor:crosshair}
 
 /* ---------- barra de atalhos ---------- */
 #fps{position:fixed;top:8px;right:10px;font:13px monospace;color:#9fc;pointer-events:none;transform:scale(var(--ui,1));transform-origin:top right}
-/* botão do inventário/hangar, à direita da barra de atalhos */
+/* botões do inventário/hangar e do menu de missões: canto superior direito da tela, longe da barra de combate */
 /* --ui = tamanho da interface (main.ts): tudo que é fixo na tela cresce a partir do canto onde está preso */
-/* ao lado da barra de atalhos (#hotbar): metade dela = (12 casas de 46px + 11 vãos de 6px + 14px antes das fixas) / 2 = 316px; mais 14px de folga */
-#bag{position:fixed;left:calc(50% + 330px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
+#bag{position:fixed;right:calc(12px + 52px * var(--ui,1));top:12px;transform:scale(var(--ui,1));transform-origin:top right;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
 #bag:hover{border-color:#6cf}
 #bag svg{width:26px;height:26px;fill:none;stroke:#9fd8ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #bag span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
-/* botão do menu de missões, à direita do botão do inventário */
-#questsbtn{position:fixed;left:calc(50% + 382px * var(--ui,1));bottom:calc(26px * var(--ui,1));transform:scale(var(--ui,1));transform-origin:bottom left;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
+/* botão do menu de missões, no canto, à direita do botão do inventário */
+#questsbtn{position:fixed;right:12px;top:12px;transform:scale(var(--ui,1));transform-origin:top right;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
 #questsbtn:hover{border-color:#ffd45a}
 #questsbtn svg{width:24px;height:24px;fill:none;stroke:#ffd45a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #questsbtn span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
@@ -248,6 +248,16 @@ canvas{display:block;cursor:crosshair}
 #shop .acct button{padding:3px 8px;border:1px solid var(--ln);color:var(--tx)}
 #shop .acct button:hover{border-color:var(--c)}
 #loading p{margin:0;font:12px monospace;color:#7f97b0;letter-spacing:.08em}
+/* pergunta do portal (ui/portal.ts): no centro da tela, com a moldura chanfrada do painel da nave (.hudp), sem transparência */
+#gate{--cut:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);
+  position:fixed;left:50%;top:50%;width:440px;transform:translate(-50%,-50%) scale(var(--ui,1));filter:drop-shadow(0 0 8px #3cdcff59);
+  font:18px system-ui,'Segoe UI',sans-serif;color:#e6f8ff;text-align:center}
+#gate .box{position:relative;z-index:0;padding:24px 28px 22px;background:#3cdcff;clip-path:var(--cut)}
+#gate .box::before{content:'';position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(#0b1a33,#060d1c);clip-path:var(--cut)}
+#gate button{margin:20px 8px 0;min-width:130px;padding:10px 0;border:1px solid #2a4a6a;border-radius:4px;background:#0b1220;color:#9fd8ff;font:600 15px system-ui,sans-serif;cursor:pointer}
+#gate button:hover{border-color:#6cf}
+#gate .yes{border-color:#ffd45a;color:#ffd45a}
+#gate .yes:hover{border-color:#ffe48a}
 #map-title{position:fixed;top:20%;left:0;right:0;padding-left:.5em;text-align:center;pointer-events:none;
   font:300 46px system-ui,sans-serif;letter-spacing:.5em;text-transform:uppercase;color:#e6f8ff;
   text-shadow:0 0 18px #3cdcff,0 0 2px #000;animation:map-title 4.5s ease-out forwards}

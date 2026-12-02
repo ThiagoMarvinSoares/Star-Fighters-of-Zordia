@@ -27,7 +27,7 @@ document.getElementById('c')!.addEventListener('mousedown', ev => {
     return;
   }
   // clique na estação com a nave dentro da zona segura: abre o hangar (de fora, o clique só manda voar até lá;
-  // para consultar o inventário longe da base há a tecla B e o botão ao lado da barra de atalhos)
+  // para consultar o inventário longe da base há a tecla B e o botão no canto superior direito)
   if (atBase() && dist(w, map().base!) < STATION_R * SCALE) { toggleShop(true, needsTalk() ? 'missions' : undefined); return; } // com missão esperando, o hangar abre na aba Missões
   mouse.held = true;
 });

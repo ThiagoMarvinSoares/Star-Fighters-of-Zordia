@@ -353,6 +353,18 @@ export function unequip(i: number) {
   const it = take('mods', i); put('inv', it.k, it.o); settle();
   return true;
 }
+/** Equipa o melhor de cada tipo: tudo sai da nave e os itens voltam do mais caro para o mais barato (no P.E.T., do de
+ *  mais experiência), cada um na nave se ainda houver slot do tipo, senão no inventário. O preço ordena porque o val não
+ *  serve para todos (o Robô Básico conserta vida fixa, os outros um percentual). false se não mudou nada. */
+export function autoEquip() {
+  if (!atBase()) return false;
+  const was = save.mods.join(), all: ReturnType<typeof take>[] = [];
+  for (const from of ['mods', 'inv'] as const) while (save[from].length) all.push(take(from, 0));
+  all.sort((a, b) => MODS[b.k].cost - MODS[a.k].cost || b.o.xp - a.o.xp);
+  for (const it of all) put(freeSlot(MODS[it.k].type) ? 'mods' : 'inv', it.k, it.o);
+  settle();
+  return save.mods.join() !== was;
+}
 /** passa a usar outra nave do hangar; os módulos da nave que estava em uso vão todos para o inventário */
 export function useShip(k: ShipKey) {
   if (!atBase() || k === save.ship || !save.owned.includes(k)) return false;

@@ -48,7 +48,7 @@ export const FLARE = {cd: 15, reach: 1500, veer: 1};
  *  dash unidades em dashTime segundos (forte no começo, freando no fim) para onde o piloto a guia (o mouse; sem ele, o
  *  destino da nave) e gira uma volta no próprio eixo para aquele lado. Recarga de cd segundos. */
 export const DODGE = {cd: 6, time: .5, dash: 240, dashTime: .3};
-/** raio de um portal: encostar nele leva a nave para outro mapa */
+/** raio de um portal: encostar nele pergunta se a nave vai para outro mapa (gate e go, em sim.ts) */
 export const PORTAL_R = 70;
 /** Até onde um inimigo se afasta do ponto onde nasceu, vagando ou perseguindo. Passando disso ele desiste, se recupera
  *  e volta: é o que impede um inimigo forte de vir parar perto da base, sozinho ou atraído por um jogador. */

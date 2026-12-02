@@ -45,9 +45,14 @@ export function solid(o: Point, pad: number, push = true) {
 }
 /** raio em volta da base do mapa atual onde inimigos não entram (0 se o mapa não tem base) */
 export const keepOut = () => { const b = map().base; return b ? b.r + KEEP_MARGIN : 0; };
+/** Portal em que a nave está encostada (null fora de um). open: a pergunta "ir para lá?" está na tela (ui/portal.ts);
+ *  quem responde não fecha a pergunta de novo só saindo do portal e voltando. */
+export const gate: { at: MapDef['portals'][number] | null; open: boolean } = {at: null, open: false};
+/** o piloto confirmou: atravessa o portal em que está */
+export function go() { const g = gate.at; if (g) travel(g.to, g.tx, g.ty); }
 /** Troca de mapa: a nave aparece em (x, y) de to. O mapa que ficou para trás é descartado (ao voltar, é repovoado). */
 export function travel(to: MapKey, x: number, y: number) {
-  world.map = to; seeded = false;
+  world.map = to; seeded = false; gate.at = null; gate.open = false;
   enemies.length = rocks.length = drops.length = strikes.length = shots.length = parts.length = texts.length = npcs.length = 0; // espólio deixado para trás se perde
   Object.assign(p, {x, y, tx: x, ty: y, target: null, mining: null, beam: false});
   for (const q of pets) q.hp = 0; // os P.E.T.s reaparecem já atrás da nave
@@ -300,8 +305,9 @@ export function update(dt: number) {
   solid(p, st.r * SCALE); // não atravessa os NPCs: escorrega pela borda do casco (e é empurrada quando um passa)
   if (npcs.length) for (const k of rocks) solid(k, k.r * SCALE); // os asteroides no caminho são empurrados para o lado
   p.x = clamp(p.x, 0, m.w); p.y = clamp(p.y, 0, m.h);
-  // portal: encostou, mudou de mapa; o resto do quadro não vale mais (o mapa novo é povoado no próximo)
-  for (const g of m.portals) if (dist(p, g) < PORTAL_R) { travel(g.to, g.tx, g.ty); return; }
+  // portal: encostou, pergunta antes de ir (go() faz a viagem); saiu dele, a pergunta some
+  const g = m.portals.find(g => dist(p, g) < PORTAL_R) ?? null;
+  if (g !== gate.at) { gate.at = g; gate.open = !!g; }
 
   // Zona segura: dentro da base e fora de combate. Quem atirou ou levou dano há menos de COMBAT segundos continua em
   // combate mesmo dentro da base: os inimigos seguem atirando e a cura rápida não liga.

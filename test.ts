@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { ENEMY_MISSILE, BOSS_DROP, PICKUP_R, SHIPS, MODS, ORES, ENEMIES, START, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ACCURACY, MISSILE_CD, MISSILE_CHARGES, MINE_RANGE, PORTAL_R, BOSS, MAPS, HOME, DRONE_ELITE, FERRAO, FURIA, FLEET, NPCS, FURIA_PATROL, PET, PET_LEVELS, HAPPENINGS, SWARM, FLARE, DODGE } from './src/game/data.ts';
 import type { EnemyKey, MapDef, MapKey, ModKey, ShipKey } from './src/game/data.ts';
-import { npcs, parseSave, persist, world, best, drops, strikes, rocks, cargoUsed, cargoValue, sellOre, sellCargo, atBase, save, trim, stats, p, enemies, shots, parts, events, buyMod, sellMod, equip, unequip, buyShip, useShip, texts, pets, levelOf, petAt, petXp, renamePet, petLabel, PET_NAME } from './src/game/state.ts';
+import { npcs, parseSave, persist, world, best, drops, strikes, rocks, cargoUsed, cargoValue, sellOre, sellCargo, atBase, save, trim, stats, p, enemies, shots, parts, events, buyMod, sellMod, equip, unequip, buyShip, useShip, autoEquip, texts, pets, levelOf, petAt, petXp, renamePet, petLabel, PET_NAME } from './src/game/state.ts';
 import type { Enemy, Strike } from './src/game/state.ts';
 import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './src/game/models.ts';
 import { FURIA_TALKS } from './src/game/missions.ts';
 import type { Line } from './src/game/missions.ts';
-import { update, hit, explode, keepOut, travel, resume, guards, solid, happen, happening, news, calls, canMineRare } from './src/game/sim.ts';
+import { update, hit, explode, keepOut, travel, gate as guard, go, resume, guards, solid, happen, happening, news, calls, canMineRare } from './src/game/sim.ts';
 import { journal, pin, MISSIONS, PLACES, mission, needsTalk, questNow, questGoal, questTarget, questRadio, progress, talkNow, talkDone, arrive, fieldTalk, fieldTalkNow, scenery, cue, replay, talkFor, questPlace, board } from './src/game/missions.ts';
 import { keys, seed } from './src/game/util.ts';
 import * as THREE from 'three';
@@ -85,6 +85,15 @@ for (const k of keys(SHIPS) as ShipKey[]) assert.equal(HARD[k].length, SHIPS[k].
   assert(save.owned.join() === 'scout,corvette' && !save.mods.length && save.inv.join() === worn.join());
   assert(!buyShip('corvette') && !buyShip('scout') && !useShip('corvette'));                 // já tem; já está em uso
   assert(equip(0) && save.mods.length === 1 && useShip('scout') && (save.ship as ShipKey) === 'scout' && !save.mods.length && save.inv.length === worn.length);
+  // equipar o melhor: do mais caro para o mais barato até encher os slots; o Robô Básico perde para o Mk2 (mesmo com val
+  // maior), e entre P.E.T.s iguais fica o de mais experiência, com a ficha junto
+  const pets0 = save.petInfo;
+  Object.assign(save, {ship: 'corvette', mods: ['R0', 'L1'], inv: ['L3', 'P1', 'L1', 'R2', 'P1', 'L2'], petInfo: {mods: [], inv: [{xp: 5, name: 'Novo'}, {xp: 900, name: 'Veterano'}]}});
+  p.x = BASE.x + BASE.r + 50; assert(!autoEquip()); p.x = BASE.x;
+  assert(autoEquip() && save.mods.join() === 'L3,R2,P1,L2,L1,L1' && save.inv.join() === 'P1,R0');
+  assert(petAt('mods', 2)?.name === 'Veterano' && petAt('inv', 0)?.name === 'Novo', 'a ficha do P.E.T. vai junto');
+  assert(!autoEquip(), 'já está no melhor: não muda nada');
+  save.petInfo = pets0;
   Object.assign(save, keep);
 }
 
@@ -1002,7 +1011,8 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
 { // o setor da Poliveira: chega-se pelas Rotas Silenciosas, fora do alcance do Leviatã, e lá só há Ferrões, que pagam mais que o Dreadnought Prime
   const P = MAPS.poliveira, gate = S.portals.find(g => g.to === 'poliveira')!;
   assert(Math.hypot(gate.x - BOSS_AT.x, gate.y - BOSS_AT.y) > BOSS.range! + 200 && Math.hypot(P.portals[0].tx - BOSS_AT.x, P.portals[0].ty - BOSS_AT.y) > BOSS.range! + 200, 'o portal do setor fica fora do alcance do Leviatã');
-  reset(); toSilent(); p.x = p.tx = gate.x; p.y = p.ty = gate.y; frames(2);
+  reset(); toSilent(); p.x = p.tx = gate.x; p.y = p.ty = gate.y; frames(1);
+  assert(world.map === 'silent' && guard.open && guard.at === gate, 'no portal, pergunta antes de ir'); go(); frames(1);
   assert.equal(world.map, 'poliveira', 'o portal das Rotas leva ao setor');
   assert(enemies.length === P.population && enemies.every(e => e.t === FERRAO), 'só Ferrões no setor');
   assert(FERRAO.reward > ENEMIES[5].reward && FERRAO.reward / (FERRAO.hp + FERRAO.sh) > ENEMIES[5].reward / (ENEMIES[5].hp + ENEMIES[5].sh), 'o Ferrão compensa mais que o Dreadnought Prime');
@@ -1101,7 +1111,7 @@ assert(!ENEMIES[2].attacks?.includes('homing') && ['line', 'homing'].every(k => 
     assert(foe.t.speed > st.speed && foe.t.dmg === Math.round(st.maxHp * HAPPENINGS.furia.dmg), 'um pouco mais rápida que a nave, com dano pela vida dela');
     const d0 = Math.hypot(foe.x - p.x, foe.y - p.y); frames(60); p.hp = stats().maxHp;
     assert(Math.hypot(foe.x - p.x, foe.y - p.y) < d0 && happening.now, 'vem atrás do piloto, e o tempo não acaba com a caçada');
-    let c0 = save.credits; p.x = p.tx = exit.x; p.y = p.ty = exit.y; frames(1);
+    let c0 = save.credits; p.x = p.tx = exit.x; p.y = p.ty = exit.y; frames(1); go();
     assert(here() === 'silent' && !ev() && save.credits === c0 + HAPPENINGS.furia.bonus && calls[0] === FURIA_TALKS.escaped, 'saiu pelo portal: escapou, com bônus e a conversa');
     foe = away(); c0 = save.credits; p.hp = -1e6; frames(1); // bem negativa: o robô de reparo ainda conserta um pouco neste quadro
     assert(here() === HOME && !ev() && save.credits === c0 && calls[0] === FURIA_TALKS.lost, 'destruído: volta à base, sem bônus');
@@ -1147,7 +1157,11 @@ for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {
   M.portals.push({x: 3000, y: 2000, to: T, tx: 1000, ty: 750});
   p.x = p.tx = 3000 - PORTAL_R - 40; p.y = p.ty = 2000; p.target = null; p.hp = stats().maxHp;
   frames(1); assert.equal(world.map, HOME, 'ainda fora do portal');
-  p.tx = 3000; for (let i = 0; i < 200 && world.map === HOME; i++) frames(1); // voa até o portal
+  p.tx = 3000; for (let i = 0; i < 200 && !guard.open; i++) frames(1); // voa até o portal
+  assert(world.map === HOME && guard.at?.to === T, 'encostou: pergunta, e só vai com o sim');
+  guard.open = false; frames(5); assert(world.map === HOME && !guard.open, 'disse não: fica, e não pergunta de novo parado ali');
+  p.tx = 2800; for (let i = 0; i < 200 && guard.at; i++) frames(1); p.tx = 3000; for (let i = 0; i < 200 && !guard.open; i++) frames(1);
+  assert(guard.open, 'saiu e voltou: pergunta de novo'); go();
   assert.equal(world.map, T);
   assert.deepEqual([p.x, p.y, p.tx, enemies.length, shots.length], [1000, 750, 1000, 0, 0]);
   frames(1);
@@ -1166,7 +1180,7 @@ for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {
   assert.equal(world.map, HOME); assert.deepEqual([p.x, p.y, p.hp], [M.spawn.x, M.spawn.y, stats().maxHp]);
   frames(1); assert.equal(enemies.filter(o => o.t !== BOSS).length, POPULATION);
   // o portal de volta, e a limpeza
-  travel(T, 300 + PORTAL_R + 30, 300); p.tx = 300; for (let i = 0; i < 200 && world.map === T; i++) frames(1);
+  travel(T, 300 + PORTAL_R + 30, 300); p.tx = 300; for (let i = 0; i < 200 && !guard.open; i++) frames(1); go();
   assert.equal(world.map, HOME); assert.deepEqual([p.x, p.y], [3000, 2300]);
   M.portals.pop(); delete all.teste; // só o portal de teste: o portal de verdade do setor fica
   frames(1);

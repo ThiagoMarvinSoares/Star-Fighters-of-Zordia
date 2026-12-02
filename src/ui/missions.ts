@@ -111,7 +111,7 @@ addEventListener('keydown', ev => {
 });
 const bookBtn = document.createElement('button');
 bookBtn.id = 'questsbtn'; bookBtn.title = 'Missões (J)'; bookBtn.tabIndex = -1;
-bookBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 3h10l3 3v15H6zM9 9h7M9 13h7M9 17h4"/></svg><span>J</span>';
+bookBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 3h10l3 3v15H6zM9 9h7M9 13h7M9 17h4"/></svg><span>Missões</span>';
 bookBtn.addEventListener('mousedown', ev => ev.preventDefault());
 bookBtn.onclick = () => toggleBook();
 document.body.append(bookBtn);
