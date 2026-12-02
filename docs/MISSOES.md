@@ -82,7 +82,7 @@ Acrescente um bloco em `MISSIONS`, em `src/game/missions.ts`, e aponte o `next` 
 | `{kill: 'drone', count: 3}` | um inimigo com essa `key` de modelo é destruído. `'drone'` vale para Drone e Drone Alfa; `'raider'` para Raider e Raider Elite; `'dreadnought'` para os dois Dreadnoughts; `'boss'` para o Leviatã |
 | `{mine: 'purple', count: 20}` | o feixe extrai esse minério (`purple` = Ametista, `cyan` = Turquesa, `blue` = Safira); conta frações |
 | `{buy: 'laser', count: 1}` | um módulo desse tipo é comprado no hangar (`laser`, `shield`, `engine`, `aim`, `missile`, `mining`, `chip`) |
-| `{use: 'auto', count: 3}` | o piloto usa um sistema da nave: `'auto'` = destrói um inimigo com a mira automática ligada; `'missile'` = lança um míssil; `'repair'` = o robô de reparo enche o casco. Os avisos saem de `src/game/sim.ts` |
+| `{use: 'auto', count: 3}` | o piloto usa um sistema da nave: `'auto'` = destrói um inimigo com a mira automática ligada; `'missile'` = lança um míssil; `'repair'` = o robô de reparo enche o casco; `'dodge'` = algo (tiro ou míssil) atravessa a nave na esquiva, uma vez por esquiva; `'flare'` = o flare tira a trava de pelo menos um míssil teleguiado, uma vez por flare. Os avisos saem de `src/game/sim.ts` |
 | `{reach: 'nave-elyra'}` | a nave entra no raio de um lugar de `PLACES` (conta ao entrar, de fora para dentro). O lugar ganha um anel no chão, um losango no minimapa e uma seta na borda da tela com a distância. Se o lugar fica noutro mapa, o marcador aponta o portal que leva até lá |
 
 Os lugares ficam em `PLACES`, em `src/game/missions.ts`: `{map, x, y, r}`. O minimapa tem uma grade de coordenadas (X para a direita, Y para baixo, a partir do canto superior esquerdo) e mostra, acima dele, a posição da nave e as coordenadas do lugar do objetivo ativo. Para um personagem falar ou a dica mostrar as coordenadas de um lugar, use `coords('id')` ("Rotas Silenciosas · X 7200 · Y 1950") ou `PLACES[id].x` e `.y` numa fala com crase. Os mapas ficam em `MAPS`, em `src/game/data.ts`:
@@ -125,9 +125,11 @@ Um terceiro valor segura a fala na tela por alguns segundos antes de liberar o b
 | `calibracao-mira` | Fabrício | destruir 3 inimigos com a mira automática (T) | no campo; 300 cr |
 | `calibracao-misseis` | Fabrício | lançar 3 mísseis (recebe um Míssil Mk1 se não tiver) | no campo; 300 cr |
 | `calibracao-reparo` | Fabrício | encher o casco com o robô de reparo (recebe o Básico se não tiver) | no campo; 300 cr |
+| `calibracao-esquiva` | Fabrício | esquivar de 3 ataques (Shift no instante do disparo; um Drone provocado basta) | no campo; 300 cr |
 | `calibracao-navegacao` | Fabrício | chegar a X 2400 · Y 2200, sem marcador (`find`) | no campo; 300 cr |
 | `patrulha` | Fabrício | destruir 10 Drones | na base; 1.200 cr |
 | `cascos-contaminados` | Fabrício | destruir 8 Raiders | na base; 3.000 cr (rotas gravadas apontam para portais mortos desde o Silêncio) |
+| `calibracao-flare` | Fabrício | desviar 2 mísseis teleguiados com o flare (F); quem lança são os Raiders Elite. Fica aqui, e não com as outras calibrações, porque o teleguiado só aparece a partir deles | no campo; 1.000 cr |
 | `frequencias` | Fabrício | extrair 30 de Turquesa (exige Mk2) | entrega as 30; 3.500 cr (uma frequência presa no cristal) |
 | `sem-tripulacao` | Comandante | destruir 3 Dreadnoughts | na base; 10.000 cr (última ordem: "manter patrulha até novo contato") |
 | `densidade` | Fabrício | extrair 50 de Safira (exige Mk3) | entrega as 50; 12.000 cr (a mesma frequência, mais forte) |

@@ -195,7 +195,8 @@ A progressão representa a evolução de um piloto iniciante até se tornar um d
 
 - **Tutorial** (Comandante Augusto, depois Fabrício): os primeiros Drones, o primeiro laser, as amostras de Ametista.
 - **Operações da Base** (Fabrício e Comandante Augusto): começa pela "calibração dos sistemas da nave", que na prática
-  ensina a mira automática, os mísseis, o robô de reparo e a navegação por coordenadas; depois, contratos que
+  ensina a mira automática, os mísseis, o robô de reparo, a esquiva e a navegação por coordenadas (o flare é
+  calibrado depois, quando o piloto já enfrenta os Raiders Elite); depois, contratos que
   acompanham a evolução do piloto, de patrulhas contra Drones até o Leviatã. Os contratos seguem um fio: uma
   frequência fraca e repetida, presa na Turquesa, mais forte na Safira e emitida pelo chip do Leviatã, "como um sinal
   de retorno". Ninguém sabe de onde vem nem para quem.

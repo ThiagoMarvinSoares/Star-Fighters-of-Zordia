@@ -99,6 +99,8 @@ export interface Player extends Body {
   flare: boolean; dodge: boolean; flareCd: number; dodgeCd: number; ghost: number;
   /** para onde o piloto guiava a nave ao pedir a esquiva (o mouse, no mundo); null = o destino da nave */
   dodgeTo: Point | null;
+  /** algo já atravessou a nave nesta esquiva (a missão de calibração conta uma por esquiva) */
+  dodged: boolean;
   /** o impulso da esquiva: segundos desde que começou (-1 = parado), a direção (unitária) e o lado do giro (1 ou -1) */
   dash: { t: number; x: number; y: number; side: number };
   deaths: number;
@@ -256,7 +258,7 @@ export const map = (): MapDef => MAPS[world.map];
 
 const SPAWN = MAPS[HOME].spawn;
 export const p: Player = {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, a: -Math.PI / 2, hp: stats().maxHp, sh: stats().maxSh,
-                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, flare: false, dodge: false, flareCd: 0, dodgeCd: 0, ghost: 0, dodgeTo: null, dash: {t: -1, x: 0, y: 0, side: 1}, deaths: 0};
+                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, flare: false, dodge: false, flareCd: 0, dodgeCd: 0, ghost: 0, dodgeTo: null, dodged: false, dash: {t: -1, x: 0, y: 0, side: 1}, deaths: 0};
 // ---------- fichas dos P.E.T.s (experiência e nome) ----------
 type From = 'mods' | 'inv';
 const isPet = (k: ModKey) => MODS[k].type === 'pet';

@@ -607,7 +607,7 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   save.quest = {id: '', stage: 'done', n: 0};
   assert(needsTalk() && talkNow()!.track === 'ops', 'tutorial terminado (ou pulado): o Fabrício tem serviço na base');
   talkDone('ops');
-  for (const [use, n] of [['auto', 3], ['missile', 3], ['repair', 1]] as const) {
+  for (const [use, n] of [['auto', 3], ['missile', 3], ['repair', 1], ['dodge', 3]] as const) {
     assert.equal(questGoal()!.hint.length > 0, true);
     for (let i = 0; i < n; i++) progress({use: 'auto'}), progress({use: use}); // eventos de outro sistema não contam a mais
     assert(questNow('ops').stage === 'ready' && fieldTalk() === 'ops', `calibração de ${use}: a conversa abre ali mesmo`);
@@ -1012,6 +1012,7 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
 // lasers por meio segundo, e depois o dano volta. Os mísseis dos inimigos acompanham o nível deles.
 {
   reset(); toHome(); p.x = p.tx = 3000; p.y = p.ty = 3000; frames(1);
+  const ops = save.ops; save.ops = {id: 'calibracao-flare', stage: 'active', n: 0}; // as calibrações contam pela simulação
   const src = enemies[0], missile = (o: Partial<Strike>): Strike => ({src, a: 0, len: 2000, warn: 0, warn0: 0, dmg: 300, x: p.x - 600, y: p.y, flown: 0, live: true, speed: 380, ...o});
   const near = missile({homing: true}), far = missile({homing: true, x: p.x - FLARE.reach - 400}), straight = missile({});
   strikes.push(near, far, straight); p.flare = true; frames(1);
@@ -1019,12 +1020,16 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
   assert(p.flareCd > FLARE.cd - 1 && events.some(e => e.kind === 'flare'), 'e entra na recarga');
   const again = missile({homing: true}); strikes.push(again); p.flare = true; frames(1);
   assert(again.homing && !p.flare, 'na recarga, apertar de novo não faz nada (nem fica guardado)');
+  assert.equal(save.ops!.n, 1, 'o flare que tirou a trava de um teleguiado conta na calibração');
+  save.ops = {id: 'calibracao-esquiva', stage: 'active', n: 0};
   strikes.length = 0; enemies.length = 0;
   p.dodge = true; frames(1);
   assert(p.ghost > 0 && p.dodgeCd > DODGE.cd - 1, 'a esquiva começa, com recarga');
+  for (let i = 0; i < 60 && p.dash.t >= 0; i++) frames(1); // o impulso termina antes da esquiva: o míssil vem na linha da nave já parada
   const life = () => p.hp + p.sh, l0 = life();
-  strikes.push(missile({x: p.x - 60, speed: ENEMY_MISSILE.speed}));
+  strikes.push(missile({x: p.x - 60, y: p.y, speed: ENEMY_MISSILE.speed}));
   frames(5); assert(life() >= l0 && strikes.length === 1, 'na esquiva, o míssil atravessa a nave');
+  assert.equal(save.ops!.n, 1, 'e conta na calibração uma vez por esquiva, não por quadro em que o míssil passa');
   strikes.length = 0;
   for (let i = 0; i < 60 && p.ghost > 0; i++) frames(1);
   assert(p.ghost === 0, 'a esquiva dura meio segundo');
@@ -1056,6 +1061,7 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
   for (let i = 0; i < 180; i++) frames(1);
   assert(life() < l2, 'depois, voltam a acertar');
   p.flareCd = p.dodgeCd = p.ghost = 0; reset();
+  if (ops) save.ops = ops; else delete save.ops;
 }
 assert(!ENEMIES[2].attacks?.includes('homing') && ['line', 'homing'].every(k => ENEMIES[3].attacks!.includes(k as 'line')) && ENEMIES[4].attacks!.includes('homing')
        && ['line', 'homing', 'cone'].every(k => ENEMIES[5].attacks!.includes(k as 'line')), 'mísseis pelo nível: Raider reto; Elite e Dreadnought com teleguiado; Prime também em leque');

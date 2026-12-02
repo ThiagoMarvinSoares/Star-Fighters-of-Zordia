@@ -38,8 +38,9 @@ export const coords = (id: PlaceId) => { const q = PLACES[id]; return `${MAPS[q.
  *  comprar módulos de um tipo, ou chegar a um lugar (conta ao entrar no raio dele) */
 export type Goal = { kill: EnemyKey; count: number } | { mine: OreKey; count: number } | { buy: ModType; count: number } | { reach: PlaceId } | { use: Skill; count: number };
 /** sistemas da nave que uma missão pode pedir para usar: destruir inimigos com a mira automática ligada, lançar mísseis,
- *  encher o casco com o robô de reparo */
-export type Skill = 'auto' | 'missile' | 'repair';
+ *  encher o casco com o robô de reparo, esquivar de um ataque (conta uma vez por esquiva em que algo atravessou a nave) e
+ *  desviar mísseis teleguiados com o flare (uma vez por flare que tirou a trava de algum) */
+export type Skill = 'auto' | 'missile' | 'repair' | 'dodge' | 'flare';
 export interface Mission {
   id: string;
   /** nome da missão no menu de missões */
@@ -268,9 +269,9 @@ export const MISSIONS: Mission[] = [
   },
 
   // ---------- operações da base: calibração (um tutorial de cada sistema) e contratos ----------
-  // Oferecida quando o tutorial termina. As quatro primeiras são a "calibração dos sistemas da nave": o Fabrício quer
-  // leituras de campo, mas na prática cada uma ensina um sistema (mira automática, mísseis, robô de reparo e navegação
-  // por coordenadas). Elas abrem e fecham no campo, emendadas. Depois vêm os contratos, entregues na base, que
+  // Oferecida quando o tutorial termina. As cinco primeiras são a "calibração dos sistemas da nave": o Fabrício quer
+  // leituras de campo, mas na prática cada uma ensina um sistema (mira automática, mísseis, robô de reparo, esquiva e
+  // navegação por coordenadas; o flare vem depois dos Raiders). Elas abrem e fecham no campo, emendadas. Depois vêm os contratos, entregues na base, que
   // acompanham a evolução do piloto até o Leviatã; cada um levanta uma pista dos mistérios de Zordia (docs/LORE.md,
   // seção 9) sem resolvê-los.
   {
@@ -295,7 +296,7 @@ export const MISSIONS: Mission[] = [
     reward: {credits: 300},
   },
   {
-    id: 'calibracao-reparo', title: 'Calibração: reparo', giver: 'fabricio', next: 'calibracao-navegacao', report: 'field', gift: ['R0'],
+    id: 'calibracao-reparo', title: 'Calibração: reparo', giver: 'fabricio', next: 'calibracao-esquiva', report: 'field', gift: ['R0'],
     start: [
       'Agora o robô de reparo. Toda nave da Aliança sai com um, e quase nenhum piloto sabe usar direito.',
       'Ele conserta o casco em qualquer lugar, mas só com a nave parada e fora de combate. Começa sozinho depois de alguns segundos, ou na hora, pela casa da chave na barra de atalhos.',
@@ -304,6 +305,18 @@ export const MISSIONS: Mission[] = [
     ],
     goal: {use: 'repair', count: 1}, text: 'Encha o casco com o robô de reparo', hint: 'Fora da base, com a nave parada e fora de combate',
     end: ['Casco em cem por cento, sem passar pela base. O robô está calibrado.'],
+    reward: {credits: 300},
+  },
+  {
+    id: 'calibracao-esquiva', title: 'Calibração: esquiva', giver: 'fabricio', next: 'calibracao-navegacao', report: 'field',
+    start: [
+      'Esquiva. A nave dá um impulso curto para o lado e, por meio segundo, nada que vem na direção dela acerta.',
+      'Meio segundo é pouco: esquivou cedo, levou o tiro do mesmo jeito. Provoque um Drone e esquive no instante do disparo. Três vezes.',
+      ['huedro', 'Eu fiz esse teste quando era cadete. Errei as duas primeiras.'],
+      'Três, Comandante. Está no seu relatório.',
+    ],
+    goal: {use: 'dodge', count: 3}, text: 'Esquive de 3 ataques', hint: 'Shift no instante do disparo: a nave vai para o lado do mouse',
+    end: ['Três ataques, nenhum impacto registrado. O seu tempo de reação está dentro da margem.'],
     reward: {credits: 300},
   },
   {
@@ -334,7 +347,7 @@ export const MISSIONS: Mission[] = [
     reward: {credits: 1200},
   },
   {
-    id: 'cascos-contaminados', title: 'Cascos contaminados', giver: 'fabricio', next: 'frequencias',
+    id: 'cascos-contaminados', title: 'Cascos contaminados', giver: 'fabricio', next: 'calibracao-flare',
     start: [
       'Agora os Raiders. Os cascos têm marcas de expedições humanas antigas, mas com tecido orgânico crescendo por cima das placas.',
       'Quero saber se é uma tripulação que enlouqueceu ou outra coisa no controle. Derrube oito; eu analiso os destroços pelos seus sensores.',
@@ -348,6 +361,18 @@ export const MISSIONS: Mission[] = [
       'Ou estão sendo levados. Ainda não sei.',
     ],
     reward: {credits: 3000},
+  },
+  // calibração que ficou para quando o piloto já enfrenta Raiders: o míssil teleguiado só aparece a partir do Raider Elite
+  {
+    id: 'calibracao-flare', title: 'Calibração: flare', giver: 'fabricio', next: 'frequencias', report: 'field',
+    start: [
+      'Mais uma coisa nos seus registros. Os Raiders Elite lançam um míssil diferente: ele corrige o curso e persegue a nave.',
+      'A sua nave carrega iscas de calor. Soltas na hora certa, o míssil perde a trava e segue reto. Quero ver isso funcionar duas vezes.',
+      ['huedro', 'E se a isca falhar, piloto, a esquiva continua lá. Use as duas.'],
+    ],
+    goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: 'F solta as iscas e desvia os teleguiados por perto; os Raiders Elite ficam no fundo do setor',
+    end: ['Duas travas perdidas para as iscas. O sistema de guiagem deles é bom, mas não distingue calor de casco. Anotado.'],
+    reward: {credits: 1000},
   },
   {
     id: 'frequencias', title: 'Frequências', giver: 'fabricio', next: 'sem-tripulacao',

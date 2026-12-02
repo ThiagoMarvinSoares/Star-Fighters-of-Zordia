@@ -73,6 +73,8 @@ export const news: string[] = [];
 export const calls: Line[][] = [];
 /** as falas do sinal (HAPPENINGS.furia.signals) já ditas nesta visita ao setor, e quando foi a última */
 const heard = {n: 0, at: 0};
+/** algo atravessou a nave na esquiva: conta uma vez por esquiva (missão de calibração) */
+function slipped() { if (!p.dodged) { p.dodged = true; progress({use: 'dodge'}); } }
 /** tira um inimigo do mapa sem destruí-lo (vai embora); hp 0 para os tiros em voo contra ele se perderem */
 function vanish(e: Enemy) { e.hp = 0; enemies.splice(enemies.indexOf(e), 1); if (p.target === e) p.target = null; }
 /** Começa um evento: a simulação sorteia; o teste chama direto. */
@@ -330,12 +332,14 @@ export function update(dt: number) {
   p.flareCd = Math.max(0, p.flareCd - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.ghost = Math.max(0, p.ghost - dt);
   if (p.flare && !p.flareCd) { // as iscas: os teleguiados por perto perdem a trava e saem tortos, seguindo reto
     p.flareCd = FLARE.cd;
-    for (const s of strikes) if (s.homing && dist(s.live ? s : s.src, p) < FLARE.reach) { s.homing = false; s.a += (rand() < .5 ? -1 : 1) * rnd(FLARE.veer * .5, FLARE.veer); }
+    let fooled = 0;
+    for (const s of strikes) if (s.homing && dist(s.live ? s : s.src, p) < FLARE.reach) { s.homing = false; s.a += (rand() < .5 ? -1 : 1) * rnd(FLARE.veer * .5, FLARE.veer); fooled++; }
+    if (fooled) progress({use: 'flare'}); // missão de calibração
     for (let k = 0; k < 10; k++) { const a = p.a + Math.PI + rnd(-1.2, 1.2), v = rnd(80, 220); parts.push({x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 1.2, life: 1.2, r: 5, c: '#ffb347'}); }
     events.push({kind: 'flare', x: p.x, y: p.y});
   }
   if (p.dodge && !p.dodgeCd) {
-    p.dodgeCd = DODGE.cd; p.ghost = DODGE.time; events.push({kind: 'dodge', x: p.x, y: p.y});
+    p.dodgeCd = DODGE.cd; p.ghost = DODGE.time; p.dodged = false; events.push({kind: 'dodge', x: p.x, y: p.y});
     // o impulso vai para onde o piloto guia; com o mouse em cima da nave, de lado (direita de quem voa)
     const to = p.dodgeTo ?? {x: p.tx, y: p.ty}, dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
     const [ux, uy] = d > 30 ? [dx / d, dy / d] : [-Math.sin(p.a), Math.cos(p.a)];
@@ -544,7 +548,7 @@ export function update(dt: number) {
     shots.splice(i, 1);
     if (q.off) { float(q, 'Miss', '#9ab'); continue; }
     const tg = q.tgt;
-    if (tg === p && p.ghost > 0) { float(p, 'Esquivou', '#9ef', .6); continue; } // na esquiva, o tiro atravessa
+    if (tg === p && p.ghost > 0) { float(p, 'Esquivou', '#9ef', .6); slipped(); continue; } // na esquiva, o tiro atravessa
     float(tg, '-' + q.dmg, q.c);
     if (q.missile) explode(q, 6);
     events.push({kind: 'hit', x: tg.x, y: tg.y, at: {x: q.x, y: q.y, h: q.h}, a: q.a, onPlayer: tg === p, shielded: tg.sh > 0});
@@ -585,7 +589,9 @@ export function update(dt: number) {
     // distância da nave até o trecho percorrido neste quadro (o de fragmentação passa por ela sem bater; dos fragmentos de
     // uma explosão, só o primeiro que acerta causa dano)
     const vx = s.x - x0, vy = s.y - y0, f = clamp(((p.x - x0) * vx + (p.y - y0) * vy) / (vx * vx + vy * vy || 1), 0, 1);
-    if (!safe && p.ghost <= 0 && !s.burst && !s.frag?.hit && Math.hypot(p.x - x0 - vx * f, p.y - y0 - vy * f) < st.r * SCALE * .7) {
+    const touch = !safe && !s.burst && !s.frag?.hit && Math.hypot(p.x - x0 - vx * f, p.y - y0 - vy * f) < st.r * SCALE * .7;
+    if (touch && p.ghost > 0) slipped(); // na esquiva, o míssil atravessa
+    if (touch && p.ghost <= 0) {
       strikes.splice(i, 1);
       if (s.frag) s.frag.hit = true;
       events.push({kind: 'hit', x: p.x, y: p.y, at: {x: s.x, y: s.y, h: 10}, a: s.a, onPlayer: true, shielded: p.sh > 0});
