@@ -874,6 +874,29 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   p.hp = stats().maxHp; shots.length = 0;
 }
 
+// salva do Leviatã: com o casco a 75% ou menos, seis teleguiados rápidos, um por segundo, saindo alternados pela esquerda
+// e pela direita dele; o rodízio espera, e a próxima salva só vem depois de every segundos. O teleguiado que atravessa
+// a nave na esquiva perde a trava.
+{
+  reset(); toSilent();
+  const b = enemies.find(o => o.t === BOSS)!, V = ENEMY_MISSILE.volley;
+  const hold = () => { enemies.length = 0; enemies.push(b); b.cd = 1e9; put(b, 3000, 2000); b.a = 0; b.hostile = true; };
+  p.x = p.tx = 3500; p.y = p.ty = 2000; p.hp = 1e6; p.sh = 0;
+  const watch = (secs: number) => { const got: Strike[] = []; for (let i = 0; i < secs * 60; i++) { hold(); frames(1); got.push(...strikes.filter(s => !got.includes(s))); strikes.length = 0; } return got; };
+  b.mcd = 99; assert(!watch(2).length, 'com o casco acima de 75%, nada de salva');
+  b.hp = BOSS.hp * V.hp; b.mcd = 0;
+  const salvo = watch(V.n * V.gap - .5);
+  assert.deepEqual(salvo.map(s => Math.sign(s.side!)), [-1, 1, -1, 1, -1, 1].slice(0, V.n), 'seis, alternando esquerda e direita');
+  assert(salvo.every(s => s.homing && s.speed > SHIPS.astraeus.speed + 3 * MODS.E2.val), 'teleguiados mais rápidos que qualquer nave, e o rodízio esperou');
+  assert(!watch(V.every - 2).some(s => s.side), 'a próxima salva demora');
+  // na esquiva, o teleguiado atravessa e perde a trava
+  strikes.length = 0; enemies.length = 0; p.ghost = DODGE.time;
+  const m: Strike = {src: b, a: 0, len: 2000, warn: 0, warn0: 0, dmg: 300, x: p.x - 200, y: p.y, flown: 0, live: true, speed: V.speed, homing: true, turn: V.turn};
+  strikes.push(m); for (let i = 0; i < 20 && m.homing; i++) frames(1);
+  assert(!m.homing, 'atravessou na esquiva: perdeu a trava');
+  p.ghost = 0; strikes.length = 0; reset(); toHome();
+}
+
 // chefe, no papel: uma nave de tier 5 com tudo Mk3 e os P.E.T.s no nível 3 vence sozinha numa investida, com folga curta; a
 // Interceptor, igualmente equipada, não consegue de uma vez. Mexeu na vida ou no dano do chefe, nas naves, nos itens Mk3
 // ou nos níveis do P.E.T.? Esta conta diz se ainda vale.
@@ -1039,6 +1062,16 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
   const again = missile({homing: true}); strikes.push(again); p.flare = true; frames(1);
   assert(again.homing && !p.flare, 'na recarga, apertar de novo não faz nada (nem fica guardado)');
   assert.equal(save.ops!.n, 1, 'o flare que tirou a trava de um teleguiado conta na calibração');
+  assert.equal(p.flares, FLARE.charges - 1, 'cada flare gasta uma isca');
+  for (let n = p.flares; n > 0; n--) { // ainda no aviso não há trava para perder: a isca se gasta à toa
+    const warned = missile({homing: true, live: false, warn: 5}); strikes.push(warned); p.flareCd = 0; p.flare = true; frames(1);
+    assert(warned.homing && p.flares === n - 1, 'o teleguiado ainda no aviso não perde a trava');
+  }
+  p.flareCd = 0; p.flare = true; frames(1);
+  assert(!events.some(e => e.kind === 'flare') && p.flareCd === 0, 'sem iscas, o flare não sai');
+  p.x = p.tx = BASE.x; p.y = p.ty = BASE.y; p.lastHit = p.lastShot = -99; frames(1);
+  assert.equal(p.flares, FLARE.charges, 'a salvo na base, as iscas são repostas');
+  p.x = p.tx = 3000; p.y = p.ty = 3000; frames(1);
   save.ops = {id: 'calibracao-esquiva', stage: 'active', n: 0};
   strikes.length = 0; enemies.length = 0;
   p.dodge = true; frames(1);
@@ -1078,9 +1111,17 @@ for (const [key, def] of [['ferrao', FERRAO], ['furia', FURIA]] as const)
   assert(life() >= l2, 'na esquiva, os lasers atravessam');
   for (let i = 0; i < 180; i++) frames(1);
   assert(life() < l2, 'depois, voltam a acertar');
-  p.flareCd = p.dodgeCd = p.ghost = 0; reset();
+  // esquiva perfeita: um míssil no ar ia bater em até DODGE.perfect segundos, e a recarga zera; cedo demais, recarga cheia
+  reset(); toHome(); p.x = p.tx = 3000; p.y = p.ty = 3000; frames(1); enemies.length = 0; strikes.length = 0; p.dodgeCd = p.ghost = 0;
+  const fly = (dx: number) => missile({x: p.x - dx, y: p.y, speed: ENEMY_MISSILE.speed});
+  strikes.push(fly(ENEMY_MISSILE.speed * DODGE.perfect * .6)); p.dodge = true; frames(1);
+  assert(p.ghost > 0 && p.dodgeCd === 0 && events.some(e => e.kind === 'dodge' && e.perfect), 'no instante do impacto: esquiva perfeita, sem recarga');
+  strikes.length = 0; strikes.push(fly(ENEMY_MISSILE.speed * DODGE.perfect * 3)); p.dodge = true; frames(1);
+  assert(p.dodgeCd > DODGE.cd - 1 && events.some(e => e.kind === 'dodge' && !e.perfect), 'cedo demais: recarga cheia');
+  p.flareCd = p.dodgeCd = p.ghost = 0; strikes.length = 0; reset();
   if (ops) save.ops = ops; else delete save.ops;
 }
+assert(!ENEMIES[3].followUp && ENEMIES[4].followUp && ENEMIES[5].followUp, 'do Dreadnought para cima, os mísseis vêm em rajada de dois');
 assert(!ENEMIES[2].attacks?.includes('homing') && ['line', 'homing'].every(k => ENEMIES[3].attacks!.includes(k as 'line')) && ENEMIES[4].attacks!.includes('homing')
        && ['line', 'homing', 'cone'].every(k => ENEMIES[5].attacks!.includes(k as 'line')), 'mísseis pelo nível: Raider reto; Elite e Dreadnought com teleguiado; Prime também em leque');
 // eventos do setor: o enxame paga o bônus só se for destruído inteiro e não mexe na população comum; o que sobra dele

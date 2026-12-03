@@ -10,7 +10,7 @@
 // Há duas sequências independentes: a principal (save.quest, começa pelo tutorial) e a secundária (save.side), que é
 // oferecida na base quando a principal termina.
 import type { EnemyKey, MapKey, ModKey, ModType, OreKey } from './data.ts';
-import { MAPS, HOME } from './data.ts';
+import { MAPS, HOME, FLARE } from './data.ts';
 import { MODS } from './data.ts';
 import { save, giveMod, onBought, petXp } from './state.ts';
 import type { QuestStage } from './state.ts';
@@ -368,7 +368,7 @@ export const MISSIONS: Mission[] = [
       'A sua nave carrega iscas de calor. Soltas na hora certa, elas fazem o míssil perder a trava e seguir reto. Quero ver isso funcionar duas vezes.',
       ['huedro', 'E se a isca falhar, piloto, a esquiva continua lá. Use as duas.'],
     ],
-    goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: '{flare} solta as iscas e desvia os teleguiados por perto; os Raiders Elite ficam no fundo do setor',
+    goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: `{flare} com o teleguiado já no ar; são ${FLARE.charges} iscas por saída, repostas na base. Os Raiders Elite ficam no fundo do setor`,
     end: ['Duas travas perdidas para as iscas. O sistema de guiagem deles é bom, mas não distingue calor de casco.'],
     reward: {credits: 1000},
   },

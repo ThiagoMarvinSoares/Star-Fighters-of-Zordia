@@ -173,6 +173,21 @@ function flareSound(a: AudioContext, vol: number, pan: number) {
   s.connect(f).connect(g).connect(master); s.start(t0, Math.random(), Math.min(hiss.duration - 1, F.tail + .1));
 }
 
+// Esquiva perfeita: um "tching" metálico e brilhante (sol, ré e a oitava do sol, a segunda e a terceira um instante
+// depois), um brilho curto de ruído e um baque grave por baixo, para ter peso. Toca junto do sopro da esquiva.
+function perfectSound(a: AudioContext, vol: number, pan: number) {
+  const t0 = a.currentTime, pn = a.createStereoPanner();
+  pn.pan.value = pan; pn.connect(master);
+  for (const [f, d, v] of [[1568, 0, 1], [2349, .045, .7], [3136, .045, .3]]) {
+    const t = t0 + d, o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v * .5, t + .005); g.gain.exponentialRampToValueAtTime(.001, t + .8);
+    o.connect(g).connect(pn); o.start(t); o.stop(t + .82);
+  }
+  noise(a, 9000, 2500, .12, vol * .25, pan);
+  tone(a, 'sine', 150, 45, .2, vol * .7, pan);
+}
+
 // chamado a cada quadro, depois da simulação
 export function playEvents() {
   if (!ac || ac.state !== 'running') return;
@@ -206,7 +221,7 @@ export function playEvents() {
       noise(ac, 3000, 800, .07, .18 * near, pan);
     }
     else if (e.kind === 'flare') flareSound(ac, .9 * near, pan);
-    else if (e.kind === 'dodge') noise(ac, 500, 3500, .22, .3 * near, pan); // um sopro rápido, subindo
+    else if (e.kind === 'dodge') { noise(ac, 500, 3500, .22, .3 * near, pan); if (e.perfect) perfectSound(ac, near, pan); } // um sopro rápido, subindo
     else { // explosão em camadas: estouro (arquivo tocado devagar, para ficar grave e longo), grave de arquivo,
            // um sub-grave sintetizado que desce e uma cauda de ruído que demora a sumir. Nave maior = mais lento e longo.
       const big = e.r >= 30, vol = Math.min(1, .6 + e.r / 50) * near, tail = big ? 2.2 : 1.4;

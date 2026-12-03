@@ -37,8 +37,8 @@ const DODGE_ICON = `<svg viewBox="0 0 32 32" width="30" height="30" fill="none" 
   <path d="M20 8l6 8-6 8" stroke="#9ef" stroke-width="2.4"/><path d="M13 8l6 8-6 8" stroke="#9ef9" stroke-width="2"/><path d="M6 8l6 8-6 8" stroke="#9ef5" stroke-width="1.6"/></svg>`;
 /** as casas fixas, depois das 9 numeradas; action = a ação de keys.ts cuja tecla usa a casa */
 const ABILITIES: (Slot & { action: Action })[] = [
-  {action: 'flare', name: 'Flare: desvia os mísseis teleguiados', icon: () => FLARE_ICON, cooldown: () => [p.flareCd, FLARE.cd], use: () => { p.flare = true; }},
-  {action: 'dodge', name: 'Esquiva: meio segundo sem dano', icon: () => DODGE_ICON, active: () => p.ghost > 0, cooldown: () => [p.dodgeCd, DODGE.cd], use: () => { p.dodge = true; }},
+  {action: 'flare', name: `Flare: desvia os teleguiados já no ar (${FLARE.charges} por saída, repostas na base)`, icon: () => FLARE_ICON, charges: () => p.flares, cooldown: () => [p.flareCd, FLARE.cd], use: () => { p.flare = true; }},
+  {action: 'dodge', name: 'Esquiva: meio segundo sem dano; no instante em que o míssil vai bater, a recarga zera', icon: () => DODGE_ICON, active: () => p.ghost > 0, cooldown: () => [p.dodgeCd, DODGE.cd], use: () => { p.dodge = true; }},
 ];
 // foto de um módulo; sem ele (ou enquanto o modelo não carrega), o desenho reserva
 const modIcon = (k: ModKey | undefined, fallback: string) => {

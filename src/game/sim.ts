@@ -80,6 +80,11 @@ export const calls: Line[][] = [];
 const heard = {n: 0, at: 0};
 /** algo atravessou a nave na esquiva: conta uma vez por esquiva (missão de calibração) */
 function slipped() { if (!p.dodged) { p.dodged = true; progress({use: 'dodge'}); } }
+/** a nave está a menos de r do trecho que sai de (x, y) e anda (vx, vy)? */
+function crosses(x: number, y: number, vx: number, vy: number, r: number) {
+  const f = clamp(((p.x - x) * vx + (p.y - y) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+  return Math.hypot(p.x - x - vx * f, p.y - y - vy * f) < r;
+}
 /** tira um inimigo do mapa sem destruí-lo (vai embora); hp 0 para os tiros em voo contra ele se perderem */
 function vanish(e: Enemy) { e.hp = 0; enemies.splice(enemies.indexOf(e), 1); if (p.target === e) p.target = null; }
 /** Começa um evento: a simulação sorteia; o teste chama direto. */
@@ -319,7 +324,7 @@ export function update(dt: number) {
   // Inimigo que desiste da luta volta inteiro: sem isso dava para ferir, fugir, curar e voltar até vencer qualquer um.
   // O chefe é a exceção: a luta contra ele é feita em várias investidas, e a vida dele fica entre uma e outra.
   const calm = (e: Enemy) => { if (e.hostile) { e.hostile = false; if (!boss || e.t !== boss.def) { e.hp = e.t.hp; e.sh = e.t.sh; } } };
-  if (safe) enemies.forEach(calm); // o jogador ficou a salvo: quem o perseguia desiste
+  if (safe) { enemies.forEach(calm); p.flares = FLARE.charges; } // a salvo: quem o perseguia desiste, e as iscas são repostas
   if (now - p.lastHit > 5) p.sh = Math.min(st.maxSh, p.sh + st.maxSh * .08 * dt);
   // A vida se recupera a salvo na base; fora dela, só com um robô de reparo e com a nave parada: sozinho, depois de
   // REPAIR_DELAY segundos sem atirar nem levar dano, ou na hora, pedido pela barra de atalhos. Andando, o conserto pausa
@@ -336,16 +341,22 @@ export function update(dt: number) {
 
   // ---------- flare e esquiva ----------
   p.flareCd = Math.max(0, p.flareCd - dt); p.dodgeCd = Math.max(0, p.dodgeCd - dt); p.ghost = Math.max(0, p.ghost - dt);
-  if (p.flare && !p.flareCd) { // as iscas: os teleguiados por perto perdem a trava e saem tortos, seguindo reto
-    p.flareCd = FLARE.cd;
+  if (p.flare && !p.flareCd && p.flares > 0) { // as iscas: os teleguiados no ar, por perto, perdem a trava e saem tortos, seguindo reto
+    p.flareCd = FLARE.cd; p.flares--;
     let fooled = 0;
-    for (const s of strikes) if (s.homing && dist(s.live ? s : s.src, p) < FLARE.reach) { s.homing = false; s.a += (rand() < .5 ? -1 : 1) * rnd(FLARE.veer * .5, FLARE.veer); fooled++; }
+    for (const s of strikes) if (s.homing && s.live && dist(s, p) < FLARE.reach) { s.homing = false; s.a += (rand() < .5 ? -1 : 1) * rnd(FLARE.veer * .5, FLARE.veer); fooled++; }
     if (fooled) progress({use: 'flare'}); // missão de calibração
     for (let k = 0; k < 10; k++) { const a = p.a + Math.PI + rnd(-1.2, 1.2), v = rnd(80, 220); parts.push({x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 1.2, life: 1.2, r: 5, c: '#ffb347'}); }
     events.push({kind: 'flare', x: p.x, y: p.y});
   }
   if (p.dodge && !p.dodgeCd) {
-    p.dodgeCd = DODGE.cd; p.ghost = DODGE.time; p.dodged = false; events.push({kind: 'dodge', x: p.x, y: p.y});
+    // perfeita: um míssil no ar ia bater na nave em até DODGE.perfect segundos (o teleguiado, contado como se fosse reto)
+    const perfect = !safe && strikes.some(s => {
+      const l = Math.min(s.speed * DODGE.perfect, s.len - s.flown);
+      return s.live && !s.burst && !s.frag?.hit && crosses(s.x, s.y, Math.cos(s.a) * l, Math.sin(s.a) * l, st.r * SCALE * .7);
+    });
+    p.dodgeCd = perfect ? 0 : DODGE.cd; p.ghost = DODGE.time; p.dodged = false; events.push({kind: 'dodge', x: p.x, y: p.y, perfect});
+    if (perfect) float(p, 'Esquiva perfeita!', '#7ff', 1.2);
     // o impulso vai para onde o piloto guia; com o mouse em cima da nave, de lado (direita de quem voa)
     const to = p.dodgeTo ?? {x: p.tx, y: p.ty}, dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy);
     const [ux, uy] = d > 30 ? [dx / d, dy / d] : [-Math.sin(p.a), Math.cos(p.a)];
@@ -484,6 +495,17 @@ export function update(dt: number) {
         const n = HARD[e.t.key].length;
         for (let i = 0; i < n; i++) shoot(e, e.t.r, HARD[e.t.key], i, p, Math.round(e.t.dmg / n), e.t.color, i / n * 1.3);
       }
+      // salva: com o casco baixo, um teleguiado rápido por vez, alternando os lados (esquerda, direita, ...)
+      const V = ENEMY_MISSILE.volley, v = e.t.volley && e.hp <= e.t.hp * V.hp ? e.vol ??= {n: 0, t: 0} : null;
+      if (v && (v.t -= dt) <= 0 && (v.n || ed < (e.t.range ?? 500))) {
+        if (!v.n) { v.n = V.n; float(e, 'Salva de mísseis!', '#ff5040', 2); }
+        const side = (V.n - v.n) % 2 ? 1 : -1;
+        v.n--; v.t = v.n ? V.gap : V.every;
+        e.mcd = Math.max(e.mcd, V.gap); // o rodízio espera a salva acabar
+        strikes.push({src: e, a: Math.atan2(p.y - e.y, p.x - e.x) + side * V.spread, len: ENEMY_MISSILE.homing.reach, warn: V.warn, warn0: V.warn,
+                      dmg: Math.round(e.t.dmg * ENEMY_MISSILE.mult), x: e.x, y: e.y, flown: 0, live: false, homing: true, speed: V.speed, turn: V.turn,
+                      side: side * e.t.r * SCALE * .8});
+      }
       // míssil: mira onde o jogador está agora e avisa com o risco; não corrige a mira depois
       if (e.t.missile && e.mcd <= 0 && ed < (e.t.range ?? 500)) {
         const rage = e.t.enrage && e.sh <= 0, R = ENEMY_MISSILE.rage, wk = rage ? R.warn : 1; // furioso: avisos curtos, rodízio rápido
@@ -577,7 +599,7 @@ export function update(dt: number) {
     const s = strikes[i];
     if (!s.live) {
       if (!enemies.includes(s.src)) { strikes.splice(i, 1); continue; }
-      s.x = s.src.x; s.y = s.src.y;
+      s.x = s.src.x - Math.sin(s.src.a) * (s.side ?? 0); s.y = s.src.y + Math.cos(s.src.a) * (s.side ?? 0);
       if ((s.warn -= dt) > 0) continue;
       s.live = true;
       events.push({kind: 'shot', missile: true, x: s.x, y: s.y, h: 10, c: '#ff5040', mine: false});
@@ -586,7 +608,7 @@ export function update(dt: number) {
         strikes.push({...s, a: Math.atan2(p.y - s.src.y, p.x - s.src.x), warn: ENEMY_MISSILE.followWarn, warn0: ENEMY_MISSILE.followWarn, flown: 0, live: false, second: true});
     }
     if (s.homing && !safe) { // teleguiado: vira para o jogador, no máximo turn por segundo (a curva aberta é o que permite despistá-lo)
-      const d = Math.atan2(p.y - s.y, p.x - s.x) - s.a, turn = ENEMY_MISSILE.homing.turn * dt;
+      const d = Math.atan2(p.y - s.y, p.x - s.x) - s.a, turn = (s.turn ?? ENEMY_MISSILE.homing.turn) * dt;
       s.a += clamp(Math.atan2(Math.sin(d), Math.cos(d)), -turn, turn);
     }
     const cx = Math.cos(s.a), sy = Math.sin(s.a), step = Math.min(s.speed * dt, s.len - s.flown), x0 = s.x, y0 = s.y;
@@ -594,9 +616,8 @@ export function update(dt: number) {
     flame({x: s.x - cx * 14, y: s.y - sy * 14}, s.a, 2, '#ff7040', 10);
     // distância da nave até o trecho percorrido neste quadro (o de fragmentação passa por ela sem bater; dos fragmentos de
     // uma explosão, só o primeiro que acerta causa dano)
-    const vx = s.x - x0, vy = s.y - y0, f = clamp(((p.x - x0) * vx + (p.y - y0) * vy) / (vx * vx + vy * vy || 1), 0, 1);
-    const touch = !safe && !s.burst && !s.frag?.hit && Math.hypot(p.x - x0 - vx * f, p.y - y0 - vy * f) < st.r * SCALE * .7;
-    if (touch && p.ghost > 0) slipped(); // na esquiva, o míssil atravessa
+    const touch = !safe && !s.burst && !s.frag?.hit && crosses(x0, y0, s.x - x0, s.y - y0, st.r * SCALE * .7);
+    if (touch && p.ghost > 0) { slipped(); s.homing = false; } // na esquiva, o míssil atravessa; o teleguiado perde a trava e segue reto
     if (touch && p.ghost <= 0) {
       strikes.splice(i, 1);
       if (s.frag) s.frag.hit = true;

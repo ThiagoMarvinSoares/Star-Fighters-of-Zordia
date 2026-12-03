@@ -39,15 +39,24 @@ export const ENEMY_MISSILE = {cd: 4, warn: 1, speed: 1500, mult: 2.5, reach: 0, 
                               // fúria (EnemyDef.enrage, com o escudo zerado): os avisos duram warn vezes o normal e o rodízio anda a cada cd s
                               rage: {warn: .5, cd: 2.5},
                               /** o risco pulsa uma vez a cada pulse segundos: num aviso de 1 s, duas vezes; furioso, uma */
-                              pulse: .5};
-/** Flare (tecla F): solta iscas quentes; todo míssil teleguiado a até reach da nave, voando ou ainda no aviso, perde a
- *  trava e sai torto (até veer radianos para um lado), seguindo reto dali em diante. Não faz nada contra os outros
- *  mísseis. Recarga de cd segundos. */
-export const FLARE = {cd: 15, reach: 1500, veer: 1};
+                              pulse: .5,
+                              // salva (EnemyDef.volley): com o casco a hp da vida cheia ou menos, n teleguiados, um a cada
+                              // gap s, saindo alternados pela esquerda e pela direita de quem atira (abertos spread
+                              // radianos para fora) e virando para o jogador; repete every s depois do último. Mais
+                              // rápidos que qualquer nave e de curva fechada: não dá para fugir, só esquivar no instante do
+                              // impacto (DODGE.perfect zera a recarga) ou soltar o flare. Durante a salva, o rodízio espera.
+                              volley: {hp: .75, n: 6, gap: 1, every: 20, warn: .6, speed: 900, turn: 3, spread: .6}};
+/** Flare (tecla F): solta iscas quentes; todo míssil teleguiado já no ar a até reach da nave perde a trava e sai torto
+ *  (até veer radianos para um lado), seguindo reto dali em diante. Ainda no aviso, o míssil não tem trava para perder:
+ *  soltar cedo gasta a isca à toa. Não faz nada contra os outros mísseis. A nave leva charges iscas, repostas a salvo
+ *  na base; cd segundos entre uma e outra, para um aperto duplo não gastar as duas. */
+export const FLARE = {charges: 2, cd: 2, reach: 1500, veer: 1};
 /** Esquiva (tecla Shift): por time segundos, tiros e mísseis passam pela nave sem causar dano. A nave dá um impulso de
  *  dash unidades em dashTime segundos (forte no começo, freando no fim) para onde o piloto a guia (o mouse; sem ele, o
- *  destino da nave) e gira uma volta no próprio eixo para aquele lado. Recarga de cd segundos. */
-export const DODGE = {cd: 6, time: .5, dash: 240, dashTime: .3};
+ *  destino da nave) e gira uma volta no próprio eixo para aquele lado. Recarga de cd segundos.
+ *  Esquiva perfeita: um míssil inimigo já no ar ia bater na nave em até perfect segundos. A recarga zera na hora, e dá
+ *  para esquivar também do segundo míssil da rajada (EnemyDef.followUp); quem esquiva cedo, no aviso, fica sem. */
+export const DODGE = {cd: 6, time: .5, dash: 240, dashTime: .3, perfect: .25};
 /** raio de um portal: encostar nele pergunta se a nave vai para outro mapa (gate e go, em sim.ts) */
 export const PORTAL_R = 70;
 /** Até onde um inimigo se afasta do ponto onde nasceu, vagando ou perseguindo. Passando disso ele desiste, se recupera
@@ -116,6 +125,8 @@ export interface EnemyDef {
   attacks?: ('line' | 'cone' | 'homing' | 'burst')[];
   /** sem escudo, fica furioso: avisos pela metade (o risco pulsa uma vez em vez de duas) e ataques mais seguidos (ENEMY_MISSILE.rage) */
   enrage?: boolean;
+  /** com o casco baixo, salvas de teleguiados rápidos (ENEMY_MISSILE.volley) */
+  volley?: boolean;
 }
 
 // ---------- economia ----------
@@ -229,13 +240,14 @@ export const SLOT_ONE: Record<ModType, string> = {laser: 'arma', shield: 'escudo
 // key = modelo 3D (as variantes Alfa, Elite e Prime usam o mesmo modelo, maior). A recompensa cresce menos que a
 // vida: inimigo forte paga mais no total, mas um pouco menos por ponto de vida.
 // Mísseis pelo nível: o Raider só lança o reto; o Raider Elite e o Dreadnought alternam reto e teleguiado (o que o flare
-// desvia); o Dreadnought Prime soma o leque. O dano de cada míssil é o do inimigo vezes ENEMY_MISSILE.mult.
+// desvia); o Dreadnought Prime soma o leque. Do Dreadnought para cima, cada ataque vem em rajada de dois (followUp).
+// O dano de cada míssil é o do inimigo vezes ENEMY_MISSILE.mult.
 export const ENEMIES: EnemyDef[] = [
   {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 120,  r: 14, color: '#ff8844', aggro: false, organic: true},
   {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 260,  r: 19, color: '#ffbb44', aggro: false, organic: true},
   {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 550,  r: 20, color: '#ff4444', aggro: true, missile: true},
   {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', aggro: true, missile: true, attacks: ['line', 'homing']},
-  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, followUp: true, attacks: ['line', 'homing']},
   {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
 ];
 // Chefe: um só no mapa dele, rondando um ponto fixo; volta depois de destruído (posição e tempo ficam no mapa, em MAPS).
@@ -263,7 +275,7 @@ export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 14000, sh: 
 // Fúria: a nave da Poliveira. Casco em losango com asas soltas, flutuando em volta. No jogo, só no evento do setor
 // (HAPPENINGS.furia, que troca vida, dano e velocidade); os números daqui são provisórios, de chefe, para quando for lutável.
 export const FURIA: EnemyDef = {key: 'furia', name: 'Fúria', hp: 120000, sh: 40000, dmg: 500, speed: 60, reward: 60000, r: 140, color: '#ff4d6d', aggro: true, range: 750, missile: true, attacks: ['line', 'cone', 'homing'], enrage: true};
-export const BOSS: EnemyDef = {key: 'boss', name: 'Leviatã', hp: 131000, sh: 29000, dmg: 560, speed: 45, reward: 64000, r: 120, color: '#7dff6a', aggro: true, organic: true, range: 700, missile: true, attacks: ['line', 'cone', 'homing', 'burst'], enrage: true};
+export const BOSS: EnemyDef = {key: 'boss', name: 'Leviatã', hp: 131000, sh: 29000, dmg: 560, speed: 45, reward: 64000, r: 120, color: '#7dff6a', aggro: true, organic: true, range: 700, missile: true, attacks: ['line', 'cone', 'homing', 'burst'], enrage: true, volley: true};
 
 // ---------- mineração ----------
 // Asteroides espalhados pelo mapa guardam minério. Clicar num deles, com um minerador equipado e a nave a até
@@ -357,7 +369,7 @@ export const MAPS: Record<MapKey, MapDef> = {
   silent: {
     name: 'Rotas Silenciosas', w: 9000, h: 6000, bg: 'rotas.jpg',
     spawn: {x: 700, y: 700},
-    population: 18, enemies: [DRONE_ELITE, ENEMIES[4], ENEMIES[5]], mix: [8, 6, 4],
+    population: 14, enemies: [DRONE_ELITE, ENEMIES[4], ENEMIES[5]], mix: [8, 4, 2], // poucos Dreadnoughts: cada um é uma luta
     asteroids: 8, ores: ['cyan', 'blue'],
     boss: {def: BOSS, x: 8200, y: 5300, respawn: 300}, // no canto oposto à chegada
     // o segundo portal, no fundo do mapa e fora do alcance do Leviatã, leva ao setor da Poliveira. O primeiro tem de
@@ -369,7 +381,7 @@ export const MAPS: Record<MapKey, MapDef> = {
   poliveira: {
     name: 'Setor Desconhecido', w: 9000, h: 6000, bg: 'rotas.jpg',
     spawn: {x: 700, y: 700},
-    population: 20, enemies: [FERRAO],
+    population: 14, enemies: [FERRAO],
     asteroids: 6, ores: ['blue'],
     portals: [{x: 420, y: 420, to: 'silent', tx: 8300, ty: 4300}],
   },

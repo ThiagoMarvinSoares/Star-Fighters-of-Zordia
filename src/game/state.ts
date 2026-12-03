@@ -1,5 +1,5 @@
 // Estado do jogo: o que muda durante a partida. A simulação escreve aqui, o desenho só lê.
-import { START, SHIPS, MODS, ORES, ACCURACY, MAPS, HOME, PET_LEVELS } from './data.ts';
+import { START, SHIPS, MODS, ORES, ACCURACY, MAPS, HOME, PET_LEVELS, FLARE } from './data.ts';
 import type { EnemyDef, MapDef, MapKey, ModKey, ModType, OreKey, ShipKey, NpcKey } from './data.ts';
 import type { Vec3 } from './models.ts';
 import type { Point } from './util.ts';
@@ -95,8 +95,9 @@ export interface Player extends Body {
   /** asteroide escolhido para minerar (clique), e se o feixe está ligado neste quadro */
   mining: Rock | null; beam: boolean;
   /** pedidos de flare e de esquiva (teclas F e Shift), que a simulação atende e apaga; flareCd e dodgeCd = segundos até
-   *  poder usar de novo; ghost = segundos de esquiva que restam (sem dano enquanto > 0) */
-  flare: boolean; dodge: boolean; flareCd: number; dodgeCd: number; ghost: number;
+   *  poder usar de novo; flares = iscas que restam (repostas na base); ghost = segundos de esquiva que restam (sem dano
+   *  enquanto > 0) */
+  flare: boolean; dodge: boolean; flareCd: number; dodgeCd: number; flares: number; ghost: number;
   /** para onde o piloto guiava a nave ao pedir a esquiva (o mouse, no mundo); null = o destino da nave */
   dodgeTo: Point | null;
   /** algo já atravessou a nave nesta esquiva (a missão de calibração conta uma por esquiva) */
@@ -115,12 +116,17 @@ export interface Enemy extends Body {
   hostile: boolean;
   /** segundos até poder lançar o próximo míssil (só quem tem EnemyDef.missile); atk = vez de qual ataque do rodízio */
   mcd: number; atk: number;
+  /** salva (EnemyDef.volley): n = mísseis que faltam nela, t = segundos até o próximo (ou até a próxima salva) */
+  vol?: { n: number; t: number };
 }
 /** Míssil inimigo: enquanto warn > 0 é só o risco de aviso, saindo de quem atira (x, y acompanham o inimigo) na direção
  *  a, com len de comprimento; depois (live) voa reto por essa linha. flown = quanto já percorreu. */
 export interface Strike { src: Enemy; a: number; len: number; warn: number; /** quanto o aviso durava ao começar */ warn0: number; dmg: number; x: number; y: number; flown: number; live: boolean;
   /** velocidade de voo; homing = teleguiado (vira para o jogador, até a curva máxima) */
   speed: number; homing?: boolean;
+  /** curva máxima do teleguiado, em radianos por segundo (padrão: ENEMY_MISSILE.homing.turn); side = no aviso, sai deste
+   *  tanto para o lado de quem atira (> 0, à direita de para onde ele aponta) */
+  turn?: number; side?: number;
   /** é o segundo míssil de quem tem EnemyDef.followUp (não puxa um terceiro) */
   second?: boolean;
   /** míssil de fragmentação: não bate em ninguém no caminho; ao fim do voo, se parte em fragmentos (ENEMY_MISSILE.burst) */
@@ -258,7 +264,7 @@ export const map = (): MapDef => MAPS[world.map];
 
 const SPAWN = MAPS[HOME].spawn;
 export const p: Player = {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, a: -Math.PI / 2, hp: stats().maxHp, sh: stats().maxSh,
-                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, flare: false, dodge: false, flareCd: 0, dodgeCd: 0, ghost: 0, dodgeTo: null, dodged: false, dash: {t: -1, x: 0, y: 0, side: 1}, deaths: 0};
+                          target: null, firing: false, auto: false, multi: false, extra: [], launch: null, fix: false, fixAt: -99, fixing: false, mis: [], mleft: true, mining: null, beam: false, cd: 0, lastHit: -99, lastShot: -99, fight: 0, flare: false, dodge: false, flareCd: 0, dodgeCd: 0, flares: FLARE.charges, ghost: 0, dodgeTo: null, dodged: false, dash: {t: -1, x: 0, y: 0, side: 1}, deaths: 0};
 // ---------- fichas dos P.E.T.s (experiência e nome) ----------
 type From = 'mods' | 'inv';
 const isPet = (k: ModKey) => MODS[k].type === 'pet';
@@ -401,7 +407,7 @@ export type GameEvent =
   | { kind: 'boom'; x: number; y: number; /** raio da nave que explodiu */ r: number }
   | { kind: 'braam'; x: number; y: number } // a buzina grave da Fúria entrando no setor (ouvida no mapa todo)
   | { kind: 'flare'; x: number; y: number } // o jogador soltou o flare
-  | { kind: 'dodge'; x: number; y: number }; // o jogador esquivou
+  | { kind: 'dodge'; x: number; y: number; /** esquiva perfeita (DODGE.perfect) */ perfect: boolean }; // o jogador esquivou
 export const events: GameEvent[] = [];
 
 export const mouse = {x: 0, y: 0, held: false}; // escrito por input.ts
