@@ -8,12 +8,14 @@ import { applyInput } from './ui/input.ts';
 import { update, resume } from './game/sim.ts';
 import { draw, preloadImages, IMAGES, BOT_MODEL } from './view/render.ts';
 import { ui } from './view/camera.ts';
+import { pressed } from './ui/keys.ts';
 import { syncHotbar } from './ui/hotbar.ts';
 import { playEvents, preloadSounds } from './view/audio.ts';
 import { syncHud } from './ui/hud.ts';
 import { enter } from './ui/account.ts';
 import { syncMissions } from './ui/missions.ts';
 import { syncPortal } from './ui/portal.ts';
+import './ui/settings.ts'; // menu de configurações (teclas): só se registra
 /** tamanho fixo do hangar, em px CSS antes da escala (igual a width e height do #shop em style.css) */
 const SHOP_W = 1200, SHOP_H = 720;
 
@@ -33,12 +35,12 @@ const resize = () => {
   // o hangar tem tamanho fixo (SHOP_W x SHOP_H, style.css): amplia com a interface, mas só até caber na tela
   root.setProperty('--ui-shop', String(Math.min(ui.scale, view.w * .98 / SHOP_W, view.h * .96 / SHOP_H)));
 };
-// preferência de tamanho da interface: teclas + e -, de 80% a 180%, lembrada neste navegador
+// preferência de tamanho da interface: teclas + e - (configuráveis, ui/keys.ts), de 80% a 180%, lembrada neste navegador
 const UI_KEY = 'star-fighters-of-zordia:ui';
 try { const v = +(localStorage.getItem(UI_KEY) ?? ''); if (v >= .8 && v <= 1.8) ui.pref = v; } catch {}
 addEventListener('keydown', ev => {
   if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey) return; // Ctrl + e Ctrl - são o zoom do navegador
-  const step = ev.code === 'Equal' || ev.code === 'NumpadAdd' ? .1 : ev.code === 'Minus' || ev.code === 'NumpadSubtract' ? -.1 : 0;
+  const step = pressed(ev, 'uiUp') ? .1 : pressed(ev, 'uiDown') ? -.1 : 0;
   if (!step) return;
   ui.pref = Math.round(Math.min(1.8, Math.max(.8, ui.pref + step)) * 10) / 10;
   try { localStorage.setItem(UI_KEY, String(ui.pref)); } catch {}
@@ -56,10 +58,10 @@ function showMapTitle(name: string) {
 }
 let titled: string | undefined; // mapa cujo título já foi mostrado
 
-// contador de quadros por segundo, ligado pela tecla ` (crase; o F é do flare): serve para medir o desempenho em máquinas diferentes
+// contador de quadros por segundo, ligado pela tecla ` (crase, configurável): serve para medir o desempenho em máquinas diferentes
 const fps = document.createElement('div');
 fps.id = 'fps'; fps.hidden = true; document.body.append(fps);
-addEventListener('keydown', ev => { if (ev.code === 'Backquote' && !(ev.target instanceof HTMLInputElement)) fps.hidden = !fps.hidden; });
+addEventListener('keydown', ev => { if (pressed(ev, 'fps') && !(ev.target instanceof HTMLInputElement)) fps.hidden = !fps.hidden; });
 let frames = 0, since = 0;
 
 // ---------- tela de carregamento ----------

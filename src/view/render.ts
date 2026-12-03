@@ -153,6 +153,13 @@ function shield(st: Stats, t: number) {
 }
 
 // círculo no plano do mundo = elipse na tela
+/** losango preenchido de "raio" s em (x, y) (minimapa) */
+const diamond = (x: number, y: number, s: number) => { ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); };
+/** caminho de um retângulo com os cantos cortados em c (a moldura dos painéis) */
+const chamfer = (x: number, y: number, w: number, h: number, c: number) => {
+  ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w - c, y); ctx.lineTo(x + w, y + c); ctx.lineTo(x + w, y + h - c);
+  ctx.lineTo(x + w - c, y + h); ctx.lineTo(x + c, y + h); ctx.lineTo(x, y + h - c); ctx.lineTo(x, y + c); ctx.closePath();
+};
 const ring = (o: Point, r: number, dy = 0) => { ctx.beginPath(); ctx.ellipse(o.x, o.y * TILT - dy, r, r * TILT, 0, 0, 7); };
 
 // pulso do aviso de um míssil inimigo: uma batida a cada ENEMY_MISSILE.pulse s desde o começo do aviso, de modo que o
@@ -388,47 +395,62 @@ export function draw() {
   for (const t of texts) { ctx.fillStyle = t.c; ctx.fillText(t.s, t.x, t.y * TILT - 10); }
   ctx.restore();
 
-  // ---------- HUD desenhada no canvas: dica dos controles e minimapa (os painéis do jogador e do alvo ficam em hud.ts) ----------
+  // ---------- HUD desenhada no canvas: o minimapa (os painéis do jogador e do alvo ficam em hud.ts; as teclas, no menu de
+  // configurações) ----------
   // Tudo aqui é desenhado nas medidas de uma tela 1x e ampliado por ui.scale, como os painéis em HTML.
   const u = ui.scale, mm = minimap();
-  ctx.save(); ctx.scale(u, u);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#789'; ctx.font = '12px monospace';
-  ['Clique: mover / travar alvo / minerar', 'Roda do mouse: zoom   + e -: tamanho da interface', '1 ou ESPAÇO: canhões   2: mísseis   T: mira automática', 'B: inventário   J: missões   F: fps']
-    .forEach((line, i, all) => ctx.fillText(line, 12, ch / u - 12 - (all.length - 1 - i) * 16)); // canto inferior esquerdo, em linhas curtas
-  ctx.restore();
   ctx.font = '14px monospace';
   // minimapa: a origem vai para o canto dele e a escala para u; daqui em diante ox, oy, mw, mh e mk são da tela 1x
   ctx.save(); ctx.translate(mm.x, mm.y); ctx.scale(u, u);
   const ox = 0, oy = 0, mw = mm.w / u, mh = mm.h / u, mk = mm.k / u; // mk = escala mundo -> minimapa
-  ctx.fillStyle = 'rgba(10,20,40,.8)'; ctx.fillRect(ox, oy, mw, mh); ctx.strokeStyle = '#357'; ctx.strokeRect(ox, oy, mw, mh);
+  // moldura chanfrada como a dos painéis (.hudp), com a barra do título em cima: nome do mapa e onde a nave está
+  const HEAD = 22, PAD = 6, top = oy - HEAD - PAD;
+  chamfer(ox - PAD, top, mw + PAD * 2, mh + HEAD + PAD * 2, 9);
+  ctx.fillStyle = '#081329eb'; ctx.fill();
+  ctx.shadowColor = '#3cdcff'; ctx.shadowBlur = 8; ctx.strokeStyle = '#3cdcffaa'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.font = 'bold 12px system-ui,sans-serif'; ctx.fillStyle = '#e6f8ff'; ctx.fillText(m.name, ox + 2, oy - 8);
+  ctx.font = '11px monospace'; ctx.fillStyle = '#9fb6cc'; ctx.textAlign = 'right'; ctx.fillText(`X: ${Math.round(p.x)}   Y: ${Math.round(p.y)}`, ox + mw - 2, oy - 8);
+  ctx.fillStyle = '#040a18'; ctx.fillRect(ox, oy, mw, mh); ctx.strokeStyle = '#3cdcff40'; ctx.lineWidth = 1; ctx.strokeRect(ox, oy, mw, mh);
   // grade de coordenadas: uma linha a cada 1.000, com o valor a cada 3.000 nas bordas de cima (X) e da esquerda (Y)
-  ctx.strokeStyle = '#ffffff0f'; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.strokeStyle = '#3cdcff14'; ctx.beginPath();
   for (let x = 1000; x < m.w; x += 1000) { ctx.moveTo(ox + x * mk, oy); ctx.lineTo(ox + x * mk, oy + mh); }
   for (let y = 1000; y < m.h; y += 1000) { ctx.moveTo(ox, oy + y * mk); ctx.lineTo(ox + mw, oy + y * mk); }
-  ctx.stroke(); ctx.lineWidth = 2;
-  ctx.font = '9px monospace'; ctx.fillStyle = '#4a6a88'; ctx.textAlign = 'center';
+  ctx.stroke();
+  ctx.font = '9px monospace'; ctx.fillStyle = '#3c6a88'; ctx.textAlign = 'center';
   for (let x = 3000; x < m.w; x += 3000) ctx.fillText(String(x), ox + x * mk, oy + 10);
   ctx.textAlign = 'left'; for (let y = 3000; y < m.h; y += 3000) ctx.fillText(String(y), ox + 2, oy + y * mk + 3);
-  // acima do minimapa: onde a nave está e, com um objetivo de lugar, as coordenadas dele
-  ctx.font = '12px monospace'; ctx.fillStyle = '#9fb6cc'; ctx.fillText(`X ${Math.round(p.x)} · Y ${Math.round(p.y)}`, ox, oy - 8);
+  // alcance do radar: o círculo tracejado em volta da nave (fora dele os inimigos somem do minimapa), cortado na borda
+  ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, mw, mh); ctx.clip();
+  ctx.strokeStyle = '#3cdcff55'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(ox + p.x * mk, oy + p.y * mk, RADAR * mk, 0, 7); ctx.stroke();
+  ctx.restore(); ctx.lineWidth = 2;
+  // acima do minimapa: o porão (com minerador ou carga) e, com um objetivo de lugar, as coordenadas dele
+  ctx.font = '12px monospace'; ctx.textAlign = 'right';
   const dest = questPlace();
-  if (dest) { ctx.textAlign = 'right'; ctx.fillStyle = '#ffd45a'; ctx.fillText(`Alvo: ${coords(dest)}`, ox + mw, oy - 24); }
-  ctx.textAlign = 'left'; ctx.font = '14px monospace';
-  if (BASE) { ctx.fillStyle = '#2a6'; ctx.fillRect(ox + BASE.x * mk - 3, oy + BASE.y * mk - 3, 6, 6); }
-  ctx.fillStyle = '#ff8a1e'; for (const d of drops) ctx.fillRect(ox + d.x * mk - 2, oy + d.y * mk - 2, 5, 5); // espólio
-  // porão, acima do minimapa: aparece quando há minerador ou carga
+  if (dest) { ctx.fillStyle = '#ffd45a'; ctx.fillText(`Alvo: ${coords(dest)}`, ox + mw, top - 24); }
   const used = cargoUsed();
-  if (st.mine || used >= 1) { ctx.fillStyle = used >= st.cargo - 1e-9 ? '#fa4' : '#9fc'; ctx.textAlign = 'right'; ctx.font = '12px monospace'; ctx.fillText(`Porão ${Math.floor(used)}/${st.cargo}`, ox + mw, oy - 8); ctx.textAlign = 'left'; ctx.font = '14px monospace'; }
-  ctx.fillStyle = '#b98cff'; for (const g of m.portals) ctx.fillRect(ox + g.x * mk - 2, oy + g.y * mk - 2, 5, 5);
-  for (const e of enemies) if (dist(e, p) <= RADAR) { ctx.fillStyle = e.t.color; const s = e.t.r > 50 ? 3 : 1; ctx.fillRect(ox + e.x * mk - s, oy + e.y * mk - s, s * 2, s * 2); } // o chefe aparece maior
+  if (st.mine || used >= 1) { ctx.fillStyle = used >= st.cargo - 1e-9 ? '#fa4' : '#9fc'; ctx.fillText(`Porão ${Math.floor(used)}/${st.cargo}`, ox + mw, top - 8); }
+  ctx.textAlign = 'left'; ctx.font = '14px monospace';
+  // pontos com brilho: base (escudo verde com o nome), portais, espólio e inimigos no radar (losangos; o chefe, maior)
+  const glow = (c: string) => { ctx.fillStyle = ctx.shadowColor = c; ctx.shadowBlur = 6; };
+  if (BASE) {
+    const bx = ox + BASE.x * mk, by = oy + BASE.y * mk;
+    glow('#5dff7a'); ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.lineTo(bx + 6, by - 4); ctx.lineTo(bx + 5, by + 2); ctx.lineTo(bx, by + 7); ctx.lineTo(bx - 5, by + 2); ctx.lineTo(bx - 6, by - 4); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.font = '11px system-ui,sans-serif'; ctx.fillStyle = '#e6f8ff'; ctx.fillText('Base Aliada', bx + 11, by + 4); ctx.font = '14px monospace';
+  }
+  glow('#b98cff'); for (const g of m.portals) diamond(ox + g.x * mk, oy + g.y * mk, 4);
+  ctx.shadowBlur = 0; // daqui em diante, pontos sem brilho: um desfoque por inimigo por quadro pesa demais (celular)
+  ctx.fillStyle = '#ff8a1e'; for (const d of drops) ctx.fillRect(ox + d.x * mk - 2, oy + d.y * mk - 2, 4, 4); // espólio
+  for (const e of enemies) if (dist(e, p) <= RADAR) { ctx.fillStyle = e.t.color; diamond(ox + e.x * mk, oy + e.y * mk, e.t.r > 50 ? 4 : 2.5); }
   if (Math.hypot(p.tx - p.x, p.ty - p.y) > 40) { // rota até o destino (clique no mundo ou no próprio minimapa)
     ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox + p.x * mk, oy + p.y * mk); ctx.lineTo(ox + p.tx * mk, oy + p.ty * mk); ctx.stroke();
     ctx.strokeRect(ox + p.tx * mk - 2, oy + p.ty * mk - 2, 4, 4); ctx.lineWidth = 2;
   }
-  ctx.fillStyle = '#fff'; ctx.fillRect(ox + p.x * mk - 2, oy + p.y * mk - 2, 4, 4);
+  // a nave: uma seta branca apontando para onde ela vira
+  ctx.save(); ctx.translate(ox + p.x * mk, oy + p.y * mk); ctx.rotate(p.a); glow('#fff');
+  ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.restore();
   for (const [target, c] of marks) { // alvos no minimapa: um losango que pulsa
     const s = 4 + Math.sin(performance.now() / 200) * 1.5, tx = ox + target.x * mk, ty = oy + target.y * mk;
-    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(tx, ty - s); ctx.lineTo(tx + s, ty); ctx.lineTo(tx, ty + s); ctx.lineTo(tx - s, ty); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = c; diamond(tx, ty, s);
   }
   ctx.restore();
   // alvos fora da tela: uma seta na borda, apontando para cada um, com a distância

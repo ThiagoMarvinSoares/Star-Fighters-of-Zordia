@@ -8,6 +8,7 @@ import { float } from '../game/sim.ts';
 import { SCALE } from '../game/models.ts';
 import { toggleShop, shopOpen, renderShop } from './hangar.ts';
 import { useSlot } from './hotbar.ts';
+import { pressed, SLOTS } from './keys.ts';
 import { needsTalk } from '../game/missions.ts';
 
 document.getElementById('c')!.addEventListener('mousedown', ev => {
@@ -27,7 +28,7 @@ document.getElementById('c')!.addEventListener('mousedown', ev => {
     return;
   }
   // clique na estação com a nave dentro da zona segura: abre o hangar (de fora, o clique só manda voar até lá;
-  // para consultar o inventário longe da base há a tecla B e o botão no canto superior direito)
+  // para consultar o inventário longe da base há a tecla do inventário (B, por padrão) e o botão no canto superior direito)
   if (atBase() && dist(w, map().base!) < STATION_R * SCALE) { toggleShop(true, needsTalk() ? 'missions' : undefined); return; } // com missão esperando, o hangar abre na aba Missões
   mouse.held = true;
 });
@@ -41,13 +42,14 @@ addEventListener('mouseup', () => mouse.held = false);
 
 addEventListener('keydown', ev => {
   if (ev.target instanceof HTMLInputElement) return; // digitando (login do piloto): as teclas não são comandos do jogo
-  const digit = /^Digit(\d)$/.exec(ev.code); // teclas 1..9 e 0 = casas da barra de atalhos
-  if (digit) { if (!ev.repeat) useSlot((+digit[1] + 9) % 10); } // tecla segurada não repete: um aperto, um uso
-  else if (ev.code === 'Space') { ev.preventDefault(); p.firing = !p.firing; }
-  else if (ev.code === 'KeyT') p.auto = !p.auto;
-  else if (ev.code === 'KeyF') { if (!ev.repeat) p.flare = true; } // flare: desvia os teleguiados (sim.ts)
-  else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') { if (!ev.repeat) { p.dodge = true; p.dodgeTo = toWorld(); } } // esquiva: para onde o mouse aponta, meio segundo sem dano
-  else if (ev.code === 'KeyB') toggleShop(!shopOpen());
+  // as teclas de cada ação vêm de keys.ts (o jogador troca no menu de configurações)
+  const slot = SLOTS.findIndex(a => pressed(ev, a)); // casas da barra de atalhos
+  if (slot >= 0) { if (!ev.repeat) useSlot(slot); } // tecla segurada não repete: um aperto, um uso
+  else if (pressed(ev, 'fire')) { ev.preventDefault(); p.firing = !p.firing; }
+  else if (pressed(ev, 'auto')) p.auto = !p.auto;
+  else if (pressed(ev, 'flare')) { if (!ev.repeat) p.flare = true; } // flare: desvia os teleguiados (sim.ts)
+  else if (pressed(ev, 'dodge')) { if (!ev.repeat) { p.dodge = true; p.dodgeTo = toWorld(); } } // esquiva: para onde o mouse aponta, meio segundo sem dano
+  else if (pressed(ev, 'shop')) toggleShop(!shopOpen());
   else if (ev.code === 'Escape') toggleShop(false);
   else if (ev.code === 'KeyM' && location.hostname === 'localhost') { // trapaça de teste: só rodando na própria máquina
     save.credits += 20000; persist(); float(p, '+20000 cr', '#fd4', 1.5);

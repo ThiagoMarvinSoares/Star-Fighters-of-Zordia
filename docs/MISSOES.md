@@ -62,7 +62,7 @@ Acrescente um bloco em `MISSIONS`, em `src/game/missions.ts`, e aponte o `next` 
 | `start` | sim | conversa de início |
 | `goal` | sim | o objetivo (tipos abaixo) |
 | `text` | sim | o objetivo no painel; a contagem `(n/count)` é acrescentada sozinha quando `count > 1` |
-| `hint` | sim | a dica de controle, embaixo do objetivo (aqui sim pode falar de teclas e cliques) |
+| `hint` | sim | a dica de controle, embaixo do objetivo (aqui sim pode falar de teclas e cliques). Tecla sempre pelo nome da ação entre chaves, como `{auto}` ou `{slot2}`: o painel troca pela tecla que o jogador configurou (lista em `ACTIONS`, `src/ui/keys.ts`) |
 | `end` | sim | conversa de entrega |
 | `shop` | não | `true` abre o hangar quando a conversa de início termina |
 | `find` | não | `true`: o lugar ainda não foi visto, então não há marcador (anel, losango, seta). O piloto acha pelas coordenadas que um personagem passa na conversa e pelas da nave, acima do minimapa. Regra da casa: achar coisas novas é sem marcador; voltar à base e voltar a lugares já achados tem marcador |

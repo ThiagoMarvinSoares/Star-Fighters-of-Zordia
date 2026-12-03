@@ -1,11 +1,14 @@
-// Barra de atalhos: 10 casas no rodapé (teclas 1..9 e 0). Clicar na casa ou apertar o número usa a casa.
+// Barra de atalhos: 9 casas no rodapé (teclas 1..9, configuráveis). Clicar na casa ou apertar a tecla usa a casa.
 // Casa 1: canhões, de ligar e desligar (acesa em azul = atirando). Da casa 2 em diante, uma casa para cada míssil
 // equipado, na ordem em que estão na nave: cada uma lança o míssil dela, com as cargas e a recarga dela.
-// À direita, separadas, duas casas fixas de toda nave: flare (F) e esquiva (Shift), com a roda da recarga.
+// À direita, duas casas fixas de toda nave: flare e esquiva, com a roda da recarga. As teclas vêm de keys.ts.
+// A moldura é uma imagem (public/ui/hotbar.png, 11 casas): as casas, a velocidade (no vão entre as asas) e as barras
+// das asas (escudo em azul, vida em laranja) são posicionadas em cima dela, nas medidas da imagem (SLOT_X e BARS, em %).
 import { MODS, MODEL_DIR, MISSILE_CD, MISSILE_CHARGES, FLARE, DODGE } from '../game/data.ts';
 import type { ModKey, ModType } from '../game/data.ts';
 import { p, best, save, stats } from '../game/state.ts';
 import { iconOf } from '../view/ships3d.ts';
+import { key, keyText, onKeys, SLOTS, type Action } from './keys.ts';
 
 interface Slot {
   name: string;
@@ -32,10 +35,10 @@ const FLARE_ICON = `<svg viewBox="0 0 32 32" width="30" height="30"><g fill="#ff
   <path d="M16 4l3 7h-6z" fill="#cfd8e6"/><path d="M9 22Q12 14 16 11M17 25Q17 17 16 11M24 20Q20 14 16 11" fill="none" stroke="#ffb34799" stroke-width="1.4"/></svg>`;
 const DODGE_ICON = `<svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <path d="M20 8l6 8-6 8" stroke="#9ef" stroke-width="2.4"/><path d="M13 8l6 8-6 8" stroke="#9ef9" stroke-width="2"/><path d="M6 8l6 8-6 8" stroke="#9ef5" stroke-width="1.6"/></svg>`;
-/** as casas fixas, depois das 10 numeradas: o rótulo embaixo é a tecla */
-const ABILITIES: (Slot & { key: string })[] = [
-  {key: 'F', name: 'Flare: desvia os mísseis teleguiados (F)', icon: () => FLARE_ICON, cooldown: () => [p.flareCd, FLARE.cd], use: () => { p.flare = true; }},
-  {key: '⇧', name: 'Esquiva: meio segundo sem dano (Shift)', icon: () => DODGE_ICON, active: () => p.ghost > 0, cooldown: () => [p.dodgeCd, DODGE.cd], use: () => { p.dodge = true; }},
+/** as casas fixas, depois das 9 numeradas; action = a ação de keys.ts cuja tecla usa a casa */
+const ABILITIES: (Slot & { action: Action })[] = [
+  {action: 'flare', name: 'Flare: desvia os mísseis teleguiados', icon: () => FLARE_ICON, cooldown: () => [p.flareCd, FLARE.cd], use: () => { p.flare = true; }},
+  {action: 'dodge', name: 'Esquiva: meio segundo sem dano', icon: () => DODGE_ICON, active: () => p.ghost > 0, cooldown: () => [p.dodgeCd, DODGE.cd], use: () => { p.dodge = true; }},
 ];
 // foto de um módulo; sem ele (ou enquanto o modelo não carrega), o desenho reserva
 const modIcon = (k: ModKey | undefined, fallback: string) => {
@@ -44,8 +47,7 @@ const modIcon = (k: ModKey | undefined, fallback: string) => {
 };
 const bestIcon = (type: ModType, fallback: string) => modIcon(best(type), fallback);
 
-// As casas de agora: mudam quando o equipamento muda, por isso são montadas a cada uso. Casa i = tecla i+1 (a décima
-// responde à tecla 0).
+// As casas de agora: mudam quando o equipamento muda, por isso são montadas a cada uso. Casa i = tecla i+1.
 function slots(): Slot[] {
   return [
     // acesa sempre que os lasers estão liberados para atirar: ligados aqui (ou no Espaço) ou pela mira automática (T)
@@ -69,9 +71,23 @@ function slots(): Slot[] {
 
 const el = document.createElement('div');
 el.id = 'hotbar';
-el.innerHTML = [...Array.from({length: 10}, (_, i) => (i + 1) % 10), ...ABILITIES.map(a => a.key)]
-  .map((k, i) => `<button data-i="${i}" tabindex="-1" disabled${i === 10 ? ' class="gap"' : ''}><i></i><b></b><em></em><span>${k}</span></button>`).join('');
+/** Medidas da moldura, em pixels da imagem original (2172 x 724): onde começa cada casa (x), e a caixa de cada barra das
+ *  asas [x, y, largura, altura]. Viram % no CSS da página, então valem em qualquer tamanho de interface. */
+const IMG = {w: 2172, h: 724};
+const SLOT_X = [122, 301, 478, 653, 830, 1007, 1186, 1364, 1540, 1716, 1893], SLOT_Y = 393, SLOT = 157;
+const BARS = {shL: [480, 231, 428, 25], shR: [1264, 231, 428, 25], hpL: [531, 292, 382, 25], hpR: [1259, 292, 382, 25]};
+const box = ([x, y, w, h]: number[]) => `left:${x / IMG.w * 100}%;top:${y / IMG.h * 100}%;width:${w / IMG.w * 100}%;height:${h / IMG.h * 100}%`;
+/** a ação de keys.ts de cada casa: a tecla dela aparece no canto e no título */
+const BIND: Action[] = [...SLOTS, ...ABILITIES.map(a => a.action)];
+el.innerHTML = BIND.map((_, i) => `<button data-i="${i}" tabindex="-1" disabled style="${box([SLOT_X[i], SLOT_Y, SLOT, SLOT])}"><i></i><b></b><em></em><span></span></button>`).join('')
+  // barras: a parte escura (<i>) cobre o que falta, a partir da ponta de fora; a velocidade, no vão entre as asas
+  + Object.entries(BARS).map(([k, b]) => `<div class="bar ${k}" style="${box(b)}"><i></i></div>`).join('')
+  + '<div class="spd"></div>';
 document.body.append(el);
+// rótulos das teclas: agora e a cada troca no menu de configurações (os títulos são refeitos no próximo quadro)
+const relabel = () => { BIND.forEach((a, i) => { el.children[i].querySelector('span')!.textContent = key(a); }); named.length = 0; };
+onKeys(relabel);
+const spd = el.querySelector<HTMLElement>('.spd')!, shBars = el.querySelectorAll<HTMLElement>('.shL,.shR'), hpBars = el.querySelectorAll<HTMLElement>('.hpL,.hpR');
 
 // sem foco no botão: senão o Espaço "clicaria" nele de novo além de alternar os lasers
 el.addEventListener('mousedown', ev => ev.preventDefault());
@@ -80,17 +96,28 @@ el.addEventListener('click', ev => {
   if (b?.dataset.i) useSlot(+b.dataset.i);
 });
 
-/** as 10 casas numeradas (vazias onde não há o que pôr) e as fixas */
-const all = (): (Slot | undefined)[] => { const s = slots(); return [...Array.from({length: 10}, (_, i) => s[i]), ...ABILITIES]; };
+/** as 9 casas numeradas (vazias onde não há o que pôr) e as fixas */
+const all = (): (Slot | undefined)[] => { const s = slots(); return [...Array.from({length: 9}, (_, i) => s[i]), ...ABILITIES]; };
 export function useSlot(i: number) { all()[i]?.use(); }
 
 // chamado a cada quadro: liga e desliga as casas conforme o equipamento, acende as ligadas, troca ícones e gira a roda
+let shipLast = '';
 const lit: boolean[] = [], shown: string[] = [], wheel: string[] = [], count: (number | null)[] = [], named: string[] = [];
+relabel();
 export function syncHotbar() {
+  // velocidade: a de cruzeiro da nave enquanto ela vai para o destino (sim.ts, step); parada, zero
+  const st = stats(), speed = Math.hypot(p.tx - p.x, p.ty - p.y) > 4 ? st.speed : 0;
+  const sh = st.maxSh ? p.sh / st.maxSh : 0, hp = Math.max(0, p.hp) / st.maxHp, key = `${speed}|${sh.toFixed(3)}|${hp.toFixed(3)}`;
+  if (key !== shipLast) {
+    shipLast = key;
+    spd.textContent = `${speed} m/s`;
+    for (const b of shBars) b.style.setProperty('--v', String(sh));
+    for (const b of hpBars) b.style.setProperty('--v', String(hp));
+  }
   const now = all();
   for (let i = 0; i < now.length; i++) {
     const s: Slot | undefined = now[i], name = s?.name ?? '';
-    if (name !== named[i]) { named[i] = name; const b = el.children[i] as HTMLButtonElement; b.disabled = !s; b.title = name; }
+    if (name !== named[i]) { named[i] = name; const b = el.children[i] as HTMLButtonElement; b.disabled = !s; b.title = name && `${name} (${keyText(BIND[i])})`; }
     const on = !!s?.active?.(), icon = s?.icon() ?? '', [left, total] = s?.cooldown?.() ?? [0, 1];
     const cd = left > 0 ? `${Math.round(left / total * 360)}|${Math.ceil(left)}` : ''; // ângulo da roda | segundos
     if (on !== lit[i]) { lit[i] = on; el.children[i].classList.toggle('on', on); }

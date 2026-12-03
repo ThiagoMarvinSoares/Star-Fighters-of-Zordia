@@ -8,13 +8,14 @@ import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './src/game/models.ts';
 import { FURIA_TALKS } from './src/game/missions.ts';
 import type { Line } from './src/game/missions.ts';
 import { update, hit, explode, keepOut, travel, gate as guard, go, resume, guards, solid, happen, happening, news, calls, canMineRare } from './src/game/sim.ts';
-import { journal, pin, MISSIONS, PLACES, mission, needsTalk, questNow, questGoal, questTarget, questRadio, progress, talkNow, talkDone, arrive, fieldTalk, fieldTalkNow, scenery, cue, replay, talkFor, questPlace, board } from './src/game/missions.ts';
+import { journal, pin, MISSIONS, PLACES, mission, needsTalk, questNow, questGoal, questTarget, questRadio, progress, talkNow, talkDone, arrive, fieldTalk, fieldTalkNow, scenery, cue, replay, talkFor, questPlace, board, questCards, questOffers, NAMES } from './src/game/missions.ts';
 import { keys, seed } from './src/game/util.ts';
 import * as THREE from 'three';
 import { TILT, COSV, minimap, toWorld, onScreen } from './src/view/camera.ts';
 import { view, mouse } from './src/game/state.ts';
 import { aimCamera, shipObject, modelObject, pose, adopt, parseModel, install, hasModel } from './src/view/ships3d.ts';
 import { readFileSync, readdirSync } from 'node:fs';
+import { ACTIONS, keysOf, pressed, rebind, resetKeys, keyText, withKeys } from './src/ui/keys.ts';
 
 // Sorteios fixos: o mesmo roteiro dá sempre o mesmo resultado. Para procurar casos raros, rode com outra semente:
 //   SEED=7 node test.ts
@@ -715,8 +716,15 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   save.side = {id: 'depois-do-silencio', stage: 'active', n: 0};
   assert.deepEqual(questTarget(), PLACES.base, 'voltar à base tem marcador');
   save.side = {id: 'a-estacao', stage: 'active', n: 0};
+  assert.equal(questCards()[0].track, 'main', 'sem acompanhar: a principal no topo dos cards');
   pin.track = 'side'; assert.equal(questGoal()!.goal, 'Vá até a estação abandonada', 'acompanhando a secundária: o painel mostra ela');
+  assert.deepEqual(questCards().slice(0, 2).map(c => [c.track, c.kind, c.place]), [['side', 'reach', 'estacao-abandonada'], ['main', 'mine', undefined]], 'acompanhando: ela vai para o topo dos cards');
   pin.track = null;
+  // oferta esperando na base: aparece como oferta, não como card de objetivo
+  save.side = {id: 'a-estacao', stage: 'offer', n: 0};
+  assert.deepEqual(questOffers(), [{title: mission('a-estacao')!.title, who: NAMES[mission('a-estacao')!.giver]}]);
+  assert(!questCards().some(c => c.track === 'side'), 'a oferta não vira card');
+  save.side = {id: 'a-estacao', stage: 'active', n: 0};
   // refazer uma missão: a sequência volta até ela e segue dali; o que já foi entregue não paga de novo, o resto sim
   const paid0 = save.paid;
   delete save.paid; save.side = {id: 'o-ultimo-retorno', stage: 'active', n: 0};
@@ -1240,8 +1248,8 @@ for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {
   view.zoom = 1; assert(onScreen({x: 3000 + view.w / 2 - 1, y: 2000}, 0));
 }
 
-// minimapa: cabe o mapa inteiro, na mesma proporção, encostado no canto inferior direito da tela (1280x720 no teste)
-{ const m = minimap(), w = 260, k = w / W, h = M.h * k; assert.deepEqual([m.w, m.h, m.x, m.y], [w, h, view.w - w - 12, view.h - h - 12]); assert.equal(m.k, k); }
+// minimapa: cabe o mapa inteiro, na mesma proporção, no canto inferior direito da tela, com folga para a moldura (1280x720 no teste)
+{ const m = minimap(), w = 260, k = w / W, h = M.h * k; assert.deepEqual([m.w, m.h, m.x, m.y], [w, h, view.w - w - 20, view.h - h - 20]); assert.equal(m.k, k); }
 
 // 3D: a câmera do three.js projeta igual à conta 2D do jogo (senão naves e anéis/barras desalinham)
 {
@@ -1376,6 +1384,22 @@ for (const dir of keys(FOLDERS)) for (const f of readdirSync(`public/models/${di
   assert.deepEqual(parseSave({credits: 0, ship: 'scout', mods: ['L1', 'C1', 'C2', 'L1'], inv: ['S1']}), {credits: 0, ship: 'scout', mods: ['L1', 'C1', 'L1'], owned: ['scout'], inv: ['S1', 'C2'], cargo: {purple: 0, cyan: 0, blue: 0}});
   assert.deepEqual(parseSave({credits: 5, ship: 'scout', mods: ['L1', 'zz'], owned: ['scout'], inv: ['L2', 'xx'], cargo: {purple: 3, ouro: 9}}),
                    {credits: 5, ship: 'scout', mods: ['L1'], owned: ['scout'], inv: ['L2'], cargo: {purple: 3, cyan: 0, blue: 0}});
+}
+
+// teclas configuráveis (ui/keys.ts): padrões sem conflito, troca tira a tecla da outra ação, Esc/Enter não entram
+{
+  for (const m of MISSIONS) assert(!withKeys(m.hint).includes('{'), `${m.id}: dica cita uma ação que não existe: ${m.hint}`);
+  const all = ACTIONS.flatMap(a => keysOf(a.id));
+  assert.equal(new Set(all).size, all.length, 'nenhuma tecla padrão serve a duas ações');
+  assert(pressed({code: 'ShiftRight'}, 'dodge') && keyText('dodge') === 'Shift', 'os dois Shift esquivam, com um nome só');
+  rebind('auto', 'KeyF', 'f');
+  assert.deepEqual([keysOf('auto'), keysOf('flare')], [['KeyF'], []], 'F vai para a mira automática e sai do flare');
+  assert.equal(keyText('flare'), '—');
+  assert.equal(withKeys('{auto} liga a mira · {nada} fica'), 'F liga a mira · {nada} fica');
+  rebind('fire', 'Escape'); rebind('fire', 'Enter');
+  assert.deepEqual(keysOf('fire'), ['Space'], 'Esc e Enter são fixos');
+  resetKeys();
+  assert.deepEqual([keysOf('auto'), keysOf('flare')], [['KeyT'], ['KeyF']], 'padrões de volta');
 }
 
 console.log('ok');

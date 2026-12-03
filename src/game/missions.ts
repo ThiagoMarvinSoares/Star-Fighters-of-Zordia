@@ -93,7 +93,7 @@ export const MISSIONS: Mission[] = [
       'Vamos ao primeiro serviço. Aqui por perto rondam alguns Drones, criaturas orgânicas que só atacam quem mexe com elas. Trave a mira em um, abra fogo e veja como eles se desfazem.',
       'Derrube três e volte aqui para conversarmos. E não vá longe demais: lá no fundo do setor a coisa fica feia.',
     ],
-    goal: {kill: 'drone', count: 3}, text: 'Destrua 3 Drones', hint: 'Clique num Drone para mirar · 1 ou Espaço liga os canhões',
+    goal: {kill: 'drone', count: 3}, text: 'Destrua 3 Drones', hint: 'Clique num Drone para mirar · {slot1} ou {fire} liga os canhões',
     end: [
       'Olha só, voltou inteiro! Estou começando a gostar de você.',
       'Cada inimigo derrubado rende créditos, e é aqui no hangar da estação que eles viram equipamento.',
@@ -102,7 +102,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'primeiro-laser', title: 'O primeiro laser', giver: 'huedro', next: 'amostras', shop: true,
     start: ['Sua nave ainda tem espaço para mais um laser. Compre um e sinta a diferença.'],
-    goal: {buy: 'laser', count: 1}, text: 'Compre um laser no hangar', hint: 'Clique na estação ou aperte B',
+    goal: {buy: 'laser', count: 1}, text: 'Compre um laser no hangar', hint: 'Clique na estação ou aperte {shop}',
     end: [
       'Agora sim, isso é uma nave de verdade! Daqui em diante, quem passa as suas missões é o Fabrício, nosso supervisor de operações. E é ele que vai lhe ensinar a minerar.',
       'Só um aviso: o Fabrício questiona tudo. Até as minhas ordens. Não leve para o lado pessoal.',
@@ -281,7 +281,7 @@ export const MISSIONS: Mission[] = [
       'Começamos pela mira automática. Ligada, ela trava sozinha no inimigo mais próximo ao alcance e abre fogo enquanto você pilota. Destrua três inimigos com ela ligada.',
       ['huedro', 'Traduzindo o Fabrício: aperte T e deixe a nave trabalhar. Aperte de novo para desligar.'],
     ],
-    goal: {use: 'auto', count: 3}, text: 'Destrua 3 inimigos com a mira automática', hint: 'T liga e desliga a mira automática',
+    goal: {use: 'auto', count: 3}, text: 'Destrua 3 inimigos com a mira automática', hint: '{auto} liga e desliga a mira automática',
     end: ['Três travas limpas. O computador de mira respondeu dentro da margem. Próximo sistema.'],
     reward: {credits: 300},
   },
@@ -291,7 +291,7 @@ export const MISSIONS: Mission[] = [
       'Mísseis. Se a sua nave ainda não tinha um lançador, agora tem: instalei um Mk1. Equipamento de teste. Se funcionar, é seu.',
       'Cada lançador tem duas cargas, que voltam sozinhas depois de alguns segundos. O míssil é lento, mas bate forte. Trave a mira num inimigo e lance três.',
     ],
-    goal: {use: 'missile', count: 3}, text: 'Lance 3 mísseis', hint: '2, ou a casa do míssil na barra de atalhos, lança no alvo travado',
+    goal: {use: 'missile', count: 3}, text: 'Lance 3 mísseis', hint: '{slot2}, ou a casa do míssil na barra de atalhos, lança no alvo travado',
     end: ['Três lançamentos, três trajetórias dentro do previsto. O lançador fica com você.'],
     reward: {credits: 300},
   },
@@ -313,7 +313,7 @@ export const MISSIONS: Mission[] = [
       'Meio segundo é pouco: quem se esquiva cedo leva o tiro do mesmo jeito. Provoque um Drone e esquive-se no instante do disparo. Três vezes.',
       ['huedro', 'Eu fiz esse teste quando era cadete. Errei as duas primeiras.'],
     ],
-    goal: {use: 'dodge', count: 3}, text: 'Esquive-se de 3 ataques', hint: 'Shift no instante do disparo: a nave vai para o lado do mouse',
+    goal: {use: 'dodge', count: 3}, text: 'Esquive-se de 3 ataques', hint: '{dodge} no instante do disparo: a nave vai para o lado do mouse',
     end: ['Três ataques, nenhum impacto registrado. O seu tempo de reação está dentro da margem.'],
     reward: {credits: 300},
   },
@@ -368,7 +368,7 @@ export const MISSIONS: Mission[] = [
       'A sua nave carrega iscas de calor. Soltas na hora certa, elas fazem o míssil perder a trava e seguir reto. Quero ver isso funcionar duas vezes.',
       ['huedro', 'E se a isca falhar, piloto, a esquiva continua lá. Use as duas.'],
     ],
-    goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: 'F solta as iscas e desvia os teleguiados por perto; os Raiders Elite ficam no fundo do setor',
+    goal: {use: 'flare', count: 2}, text: 'Desvie 2 mísseis teleguiados com o flare', hint: '{flare} solta as iscas e desvia os teleguiados por perto; os Raiders Elite ficam no fundo do setor',
     end: ['Duas travas perdidas para as iscas. O sistema de guiagem deles é bom, mas não distingue calor de casco.'],
     reward: {credits: 1000},
   },
@@ -609,22 +609,35 @@ export function talkDone(track: Track = 'main', answer = true): { items: ModKey[
   }
   return got;
 }
-/** O objetivo para o painel: o texto com a contagem, a dica e quem passou a missão; ou o lembrete de voltar à base para
- *  conversar. A sequência principal tem a vez. null quando não há missão. */
-export function questGoal(): { goal: string; hint: string; who: string } | null {
+/** Um objetivo de cada sequência em andamento, na ordem de vez, para o painel de missões (o primeiro é o do marcador).
+ *  Fica de fora: oferta (só no hangar, se o piloto quiser), entrega de campo (a conversa abre sozinha) e objetivo
+ *  secreto. track: a sequência (o painel passa a acompanhá-la com um clique); who: quem passou a missão; kind diz o
+ *  ícone; n e count, a barra de progresso; place, o lugar (sem marcador quando find: o painel não dá a distância). */
+type GoalKind = 'kill' | 'mine' | 'buy' | 'reach' | 'use'; // as chaves de Goal, fora count
+export type QuestCard = { track: Track; title: string; who: string; goal: string; hint: string; kind: GoalKind | 'ready'; ore?: OreKey; n: number; count: number; place?: PlaceId; find?: boolean };
+export function questCards(): QuestCard[] {
+  const out: QuestCard[] = [];
   for (const t of order()) {
     const q = slot(t), m = q && byId.get(q.id);
-    if (!q || !m || q.stage === 'done' || secret(q)) continue;
+    if (!q || !m || q.stage === 'done' || q.stage === 'offer' || secret(q) || q.stage === 'ready' && m.report === 'field') continue;
     const who = NAMES[m.giver];
-    if (q.stage !== 'active') {
-      if (q.stage === 'offer' || m.report === 'field') continue; // oferta: só no hangar, se o piloto quiser; de campo: a conversa abre sozinha
-      return {goal: `Volte à base para entregar: ${m.title}`, hint: 'Hangar, aba Missões', who};
-    }
-    const g = m.goal, n = Math.floor(q.n), count = 'count' in g ? g.count : 1;
-    return {goal: count > 1 ? `${m.text} (${n}/${count})` : m.text, hint: m.hint, who};
+    if (q.stage === 'ready') { out.push({track: t, title: m.title, who, goal: 'Volte à base para entregar', hint: 'Hangar, aba Missões', kind: 'ready', n: 1, count: 1, place: 'base'}); continue; }
+    const g = m.goal, count = 'count' in g ? g.count : 1, kind = Object.keys(g).find(k => k !== 'count') as GoalKind;
+    out.push({track: t, title: m.title, who, goal: m.text, hint: m.hint, kind, ore: 'mine' in g ? g.mine : undefined, n: Math.floor(q.n), count,
+              place: 'reach' in g ? g.reach : undefined, find: m.find});
   }
-  return null;
+  return out;
 }
+/** O objetivo da vez numa linha (o primeiro cartão de questCards): o texto com a contagem, a dica e quem passou a
+ *  missão; ou o lembrete de voltar à base para entregar. null quando não há missão em andamento. */
+export function questGoal(): { goal: string; hint: string; who: string } | null {
+  const c = questCards()[0];
+  if (!c) return null;
+  const goal = c.kind === 'ready' ? `${c.goal}: ${c.title}` : c.count > 1 ? `${c.goal} (${c.n}/${c.count})` : c.goal;
+  return {goal, hint: c.hint, who: c.who};
+}
+/** missões esperando a conversa de início na base (o piloto aceita no hangar), uma por sequência */
+export const questOffers = () => TRACKS.flatMap(t => { const q = slot(t), m = q && byId.get(q.id); return q?.stage === 'offer' && m ? [{title: m.title, who: NAMES[m.giver]}] : []; });
 /** os lugares para onde os objetivos ativos mandam ir, na ordem de vez (a sequência acompanhada primeiro) */
 function questPlaces(marked = false): PlaceId[] {
   const out: PlaceId[] = [];

@@ -13,6 +13,8 @@ import { ui } from '../view/audio.ts';
 import { accountHtml, accountAction } from './account.ts';
 import { board, journal } from '../game/missions.ts';
 import { journalHtml, journalClick, trackFolds } from './journal.ts';
+import { key, onKeys } from './keys.ts';
+import { corner } from './corner.ts';
 
 const el = document.getElementById('shop')!;
 // tipo sem slot na nave (o Scout não leva P.E.T.) não aparece
@@ -356,7 +358,9 @@ export const toggleShop = (on: boolean, at?: Tab) => {
 
 // botão no canto superior direito: abre e fecha o inventário/hangar em qualquer lugar (o mesmo que a tecla B)
 const bag = document.createElement('button');
-bag.id = 'bag'; bag.title = 'Inventário e hangar (B)'; bag.tabIndex = -1; bag.innerHTML = svg(I.slots) + '<span>Hangar</span>';
+bag.id = 'bag'; bag.tabIndex = -1;
+const bagTitle = () => { bag.title = `Inventário e hangar (${key('shop')})`; }; bagTitle(); onKeys(bagTitle);
+bag.innerHTML = svg('M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6') + '<span>Hangar</span>'; // casa: a base
 bag.addEventListener('mousedown', ev => ev.preventDefault()); // sem foco: senão o Espaço "clicaria" nele
 bag.onclick = () => toggleShop(!shopOpen());
-document.body.append(bag);
+corner.append(bag);

@@ -1,13 +1,19 @@
+/* paleta e formas de toda a interface: mudar aqui muda tudo. --cr = canais do ciano, para os tons transparentes
+   (rgb(var(--cr)/.3)); --c é o mesmo ciano opaco. --cut = recorte de cantos chanfrados, do tamanho de --cc */
+:root{--cr:60 220 255;--c:rgb(var(--cr));--ln:rgb(var(--cr)/.3);--tx:#cfe6f5;--dim:#7f97b0;--hi:#e6f8ff;--gold:#ffd45a;
+  --hp:#5dff7a;--sh:#5ad4ff;--panel:linear-gradient(#0b1a33f7,#060d1cf7);--btn:linear-gradient(#1c8fc0,#0e5a86);--slot:#0b1220;--slot-ln:#2a4a6a}
+.hudp,#gate,#goal .card,#corner{--cut:polygon(var(--cc,10px) 0,calc(100% - var(--cc,10px)) 0,100% var(--cc,10px),100% calc(100% - var(--cc,10px)),
+  calc(100% - var(--cc,10px)) 100%,var(--cc,10px) 100%,0 calc(100% - var(--cc,10px)),0 var(--cc,10px))}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font:14px monospace;color:#cde}
 canvas{display:block;cursor:crosshair}
 
 /* ---------- hangar ---------- */
 /* o brilho (filter) fica no #shop; o recorte dos cantos (clip-path) no .frame, senão o recorte apagaria o brilho */
-#shop{--c:#3cdcff;--ln:#3cdcff4d;--tx:#cfe6f5;--dim:#7f97b0;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--ui-shop,1));
-  width:1200px;display:none;font:13px/1.35 system-ui,'Segoe UI',sans-serif;color:var(--tx);filter:drop-shadow(0 0 10px #3cdcff59)}
+#shop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--ui-shop,1));
+  width:1200px;display:none;font:13px/1.35 system-ui,'Segoe UI',sans-serif;color:var(--tx);filter:drop-shadow(0 0 10px rgb(var(--cr)/.35))}
 /* tamanho fixo, igual em todas as abas (SHOP_W x SHOP_H em main.ts): o conteúdo de cada aba rola por dentro */
-#shop .frame{position:relative;height:720px;display:flex;flex-direction:column;border:1px solid var(--c);background:linear-gradient(#0b1a33f7,#060d1cf7);
-  box-shadow:inset 0 0 30px #3cdcff14;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+#shop .frame{position:relative;height:720px;display:flex;flex-direction:column;border:1px solid var(--c);background:var(--panel);
+  box-shadow:inset 0 0 30px rgb(var(--cr)/.08);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
 /* traço da borda nos dois cantos chanfrados */
 #shop .frame::before,#shop .frame::after{content:'';position:absolute;width:23px;height:1px;background:var(--c);transform:rotate(-45deg)}
 #shop .frame::before{left:-4.5px;top:6.5px}
@@ -17,21 +23,21 @@ canvas{display:block;cursor:crosshair}
 #shop button:disabled{opacity:.4;cursor:not-allowed}
 
 #shop .hd{height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px 0 22px;
-  border-bottom:1px solid var(--ln);background:linear-gradient(90deg,#3cdcff1f,transparent 60%)}
+  border-bottom:1px solid var(--ln);background:linear-gradient(90deg,rgb(var(--cr)/.12),transparent 60%)}
 #shop .hd>svg{width:24px;height:24px;color:var(--c)}
-#shop h2{flex:1;margin:0;font-size:18px;letter-spacing:.12em;color:#fff;text-shadow:0 0 8px #3cdcff80}
-#shop .cr{display:flex;align-items:center;gap:6px;color:#ffd45a;font-weight:600;margin-right:8px}
+#shop h2{flex:1;margin:0;font-size:18px;letter-spacing:.12em;color:#fff;text-shadow:0 0 8px rgb(var(--cr)/.5)}
+#shop .cr{display:flex;align-items:center;gap:6px;color:var(--gold);font-weight:600;margin-right:8px}
 #shop .x{padding:6px;color:var(--dim)}
 #shop .x:hover{color:#fff}
 
 /* abas no topo */
 #shop .tabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--ln)}
 #shop .tabs button{padding:8px 24px;border:1px solid var(--ln);border-bottom:0;color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-#shop .tabs button:hover{color:var(--tx);background:#3cdcff10}
-#shop .tabs .on{color:#fff;border-color:var(--c);background:linear-gradient(#3cdcff33,#3cdcff08)}
+#shop .tabs button:hover{color:var(--tx);background:rgb(var(--cr)/.06)}
+#shop .tabs .on{color:#fff;border-color:var(--c);background:linear-gradient(rgb(var(--cr)/.2),rgb(var(--cr)/.03))}
 #shop main{flex:1;min-height:0;overflow:auto;box-sizing:border-box;padding:12px}
 #shop small{display:block;color:var(--dim);font-size:12px}
-#shop .pr{color:#ffd45a}
+#shop .pr{color:var(--gold)}
 #shop small.pr{display:flex;align-items:center;gap:4px}
 #shop small.pr svg{width:13px;height:13px}
 #shop .t-laser{--k:#ff9a4a}
@@ -39,7 +45,7 @@ canvas{display:block;cursor:crosshair}
 #shop .t-engine{--k:#b98cff}
 #shop .t-aim{--k:#7dffa0}
 #shop .t-missile{--k:#ff6a6a}
-#shop .t-mining{--k:#ffd45a}
+#shop .t-mining{--k:var(--gold)}
 #shop .t-chip{--k:#ff7ad9}
 #shop .t-repair{--k:#5dff7a}
 /* pack de minério no inventário: quantidade no canto da casa */
@@ -59,7 +65,7 @@ canvas{display:block;cursor:crosshair}
 #shop .st svg{width:16px;height:16px;grid-row:span 2;color:var(--c)}
 #shop .st b{color:#fff;font-weight:600}
 #shop .bar{grid-column:2/4;height:4px;margin-top:3px;background:#ffffff14}
-#shop .bar i{display:block;height:100%;background:linear-gradient(90deg,#1a8fd0,var(--c));box-shadow:0 0 6px #3cdcff99}
+#shop .bar i{display:block;height:100%;background:linear-gradient(90deg,#1a8fd0,var(--c));box-shadow:0 0 6px rgb(var(--cr)/.6)}
 #shop .mid{display:flex;flex-direction:column;gap:10px}
 /* subabas do Equipamento (Nave, Drones, P.E.T.): as abas do hangar, mais baixas, ocupando a largura da coluna */
 #shop .tabs.subs{padding:0}
@@ -67,7 +73,7 @@ canvas{display:block;cursor:crosshair}
 #shop .mid .none{margin:0;padding:12px;border:1px solid var(--ln);color:var(--dim);font-size:12px}
 #shop section,#shop aside{border:1px solid var(--ln);background:#0a1730b3}
 #shop h4{margin:0;padding:7px 12px;display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fff;
-  border-bottom:1px solid var(--ln);background:#3cdcff0d}
+  border-bottom:1px solid var(--ln);background:rgb(var(--cr)/.05)}
 #shop h4 svg{color:var(--k)}
 #shop em{font-style:normal;font-weight:400;color:var(--dim)}
 #shop h4 em{margin-left:auto;letter-spacing:0}
@@ -77,7 +83,7 @@ canvas{display:block;cursor:crosshair}
 /* título de grupo recolhível: o botão ocupa o título inteiro; a seta aponta para baixo (aberto) ou para a direita (recolhido) */
 #shop h4:has(.fold){padding:0}
 #shop .fold{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;letter-spacing:inherit;text-transform:inherit;text-align:left}
-#shop .fold:hover:enabled{background:#3cdcff14}
+#shop .fold:hover:enabled{background:rgb(var(--cr)/.08)}
 #shop .fold svg:first-child{width:12px;height:12px;color:var(--dim);transform:rotate(90deg);transition:transform .12s}
 #shop .fold.shut svg:first-child{transform:none}
 #shop section:has(.fold.shut) h4{border-bottom:0}
@@ -85,14 +91,14 @@ canvas{display:block;cursor:crosshair}
 #shop .cell img,#shop .ic img{width:100%;height:100%;object-fit:contain}
 #shop .cell:hover{box-shadow:0 0 8px var(--k)}
 #shop .cell.on{box-shadow:0 0 0 2px #fff,0 0 12px var(--k)}
-#shop .cell.empty{border:1px dashed #3cdcff2b;background:repeating-linear-gradient(45deg,#ffffff06 0 4px,transparent 4px 8px)}
+#shop .cell.empty{border:1px dashed rgb(var(--cr)/.17);background:repeating-linear-gradient(45deg,#ffffff06 0 4px,transparent 4px 8px)}
 #shop .cell.empty:hover{box-shadow:none}
 /* inventário: categorias empilhadas numa lista de altura fixa, com rolagem */
 #shop aside h4 svg{color:var(--c)}
 #shop .inv{height:380px;overflow-y:auto;margin-bottom:10px;border-bottom:1px solid var(--ln)}
 #shop .grp h4{background:none;font-size:11px}
 #shop .grp h4 svg{color:var(--k)}
-#shop .grp:has(.fold.shut) h4,#shop .grp.none h4{border-bottom-color:#3cdcff14}
+#shop .grp:has(.fold.shut) h4,#shop .grp.none h4{border-bottom-color:rgb(var(--cr)/.08)}
 #shop .grp .fold:disabled{opacity:.4;cursor:default}
 #shop .det{height:152px;box-sizing:border-box;margin:0 10px 10px;padding:10px;display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px 10px;align-content:start;
   border:1px solid var(--ln);background:#0d1d38cc}
@@ -107,9 +113,9 @@ canvas{display:block;cursor:crosshair}
 /* minério: dois botões com valor no texto não cabem lado a lado; ficam um embaixo do outro, na largura toda */
 #shop .det.ore .btns{flex-direction:column}
 #shop .ic{width:48px;height:48px;box-sizing:border-box;display:grid;place-items:center;border:1px solid;border-radius:4px;color:var(--k);background:#ffffff08}
-#shop .tabs .badge{display:inline-block;min-width:16px;margin-left:6px;padding:0 4px;border-radius:8px;background:#ffd45a;color:#000;font-style:normal;font-size:10px;line-height:16px;text-align:center}
-#shop .buy{padding:5px 10px;border:1px solid var(--c);background:linear-gradient(#1c8fc0,#0e5a86);color:#fff;font-weight:600}
-#shop .buy:hover:enabled{box-shadow:0 0 10px #3cdcff99}
+#shop .tabs .badge{display:inline-block;min-width:16px;margin-left:6px;padding:0 4px;border-radius:8px;background:var(--gold);color:#000;font-style:normal;font-size:10px;line-height:16px;text-align:center}
+#shop .buy{padding:5px 10px;border:1px solid var(--c);background:var(--btn);color:#fff;font-weight:600}
+#shop .buy:hover:enabled{box-shadow:0 0 10px rgb(var(--cr)/.6)}
 #shop .auto{display:block;width:100%;margin-top:8px;padding:9px;font-size:13px}
 #shop .sell{padding:5px 8px;border:1px solid #ff8a5a80;color:#ffb08a;font-size:12px}
 #shop .sell:hover{background:#ff8a5a1f}
@@ -118,13 +124,13 @@ canvas{display:block;cursor:crosshair}
 #shop .gear.two{grid-template-columns:260px minmax(0,1fr)}
 #shop .slist{display:flex;flex-direction:column;gap:8px;padding:10px}
 #shop .srow{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px 8px 8px;
-  border:1px solid #3cdcff33;background:#0d1d38cc;text-align:left}
-#shop .srow:hover{border-color:#3cdcff80}
-#shop .srow.on{border-color:var(--c);background:#3cdcff14;box-shadow:inset 3px 0 var(--c)}
+  border:1px solid rgb(var(--cr)/.2);background:#0d1d38cc;text-align:left}
+#shop .srow:hover{border-color:rgb(var(--cr)/.5)}
+#shop .srow.on{border-color:var(--c);background:rgb(var(--cr)/.08);box-shadow:inset 3px 0 var(--c)}
 #shop .srow .shp{width:64px;height:64px;box-sizing:border-box;border:1px solid var(--ln);background:#ffffff06}
 #shop .srow b{display:block;font-size:15px;color:#fff}
 #shop .badge{padding:3px 10px;border:1px solid #6fe3a6;color:#8ff0bc;font-size:12px}
-#shop .badge.has{border-color:#3cdcff80;color:var(--c)}
+#shop .badge.has{border-color:rgb(var(--cr)/.5);color:var(--c)}
 #shop .buybox{min-height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;
   border:1px solid var(--ln);background:#0a1730b3;color:var(--dim);font-size:12px}
 #shop .buybox .buy{flex:none;padding:8px 16px;font-size:13px}
@@ -136,16 +142,16 @@ canvas{display:block;cursor:crosshair}
   font-size:12px;letter-spacing:.08em;text-transform:uppercase;text-align:left}
 #shop .cats button svg{color:var(--k)}
 #shop .cats button:hover{color:var(--tx)}
-#shop .cats .on{color:#fff;border-color:var(--c);background:linear-gradient(90deg,#3cdcff33,#3cdcff08);box-shadow:inset 3px 0 var(--c)}
+#shop .cats .on{color:#fff;border-color:var(--c);background:linear-gradient(90deg,rgb(var(--cr)/.2),rgb(var(--cr)/.03));box-shadow:inset 3px 0 var(--c)}
 #shop .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:164px;gap:8px;min-height:422px;align-content:start}
-#shop .tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;box-sizing:border-box;border:1px solid #3cdcff33;background:#0d1d38cc}
+#shop .tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;box-sizing:border-box;border:1px solid rgb(var(--cr)/.2);background:#0d1d38cc}
 #shop .tile b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#fff}
 #shop .tile .im{flex:1;min-height:0;width:100%;display:grid;place-items:center;color:var(--k)}
 #shop .tile .im img{width:96px;height:96px;object-fit:contain}
 #shop .tile .im svg{width:48px;height:48px}
 #shop .tile .pr{font-weight:600}
-#shop .tile:hover{border-color:#3cdcff80}
-#shop .tile.on{border-color:#ffd45a;box-shadow:0 0 10px #ffd45a55}
+#shop .tile:hover{border-color:rgb(var(--cr)/.5)}
+#shop .tile.on{border-color:var(--gold);box-shadow:0 0 10px var(--gold)55}
 #shop .show{border:1px solid var(--ln);background:#0a1730b3;padding-bottom:10px}
 #shop .show h3{margin:0;padding:10px 12px 0;text-align:center;font-size:17px;letter-spacing:.08em;text-transform:uppercase;color:#fff}
 #shop .show>small{text-align:center;text-transform:uppercase;letter-spacing:.1em}
@@ -156,73 +162,108 @@ canvas{display:block;cursor:crosshair}
 #shop dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0 10px 8px;padding:8px 10px;border:1px solid var(--ln);background:#0d1d38cc;font-size:12px}
 #shop dt{color:var(--dim)}
 #shop dd{margin:0;text-align:right;color:var(--c)}
-#shop .price{margin:0 10px 8px;padding:8px 10px;text-align:right;border:1px solid var(--ln);background:#060d1c;color:#ffd45a;font-weight:600;font-size:15px}
+#shop .price{margin:0 10px 8px;padding:8px 10px;text-align:right;border:1px solid var(--ln);background:#060d1c;color:var(--gold);font-weight:600;font-size:15px}
 #shop .show .buy{display:block;width:calc(100% - 20px);margin:0 10px 6px;padding:12px;font-size:15px;border-color:#6fe3a6;background:linear-gradient(#2fae5a,#17732f)}
 #shop .show .buy:hover:enabled{box-shadow:0 0 12px #6fe3a699}
 #shop .show .note{text-transform:none;letter-spacing:0}
 
 /* ---------- barra de atalhos ---------- */
-#fps{position:fixed;top:8px;right:10px;font:13px monospace;color:#9fc;pointer-events:none;transform:scale(var(--ui,1));transform-origin:top right}
+#fps{position:fixed;top:calc(12px + 84px * var(--ui,1));right:12px;font:13px monospace;color:#9fc;pointer-events:none;transform:scale(var(--ui,1));transform-origin:top right}
 /* botões do inventário/hangar e do menu de missões: canto superior direito da tela, longe da barra de combate */
 /* --ui = tamanho da interface (main.ts): tudo que é fixo na tela cresce a partir do canto onde está preso */
-#bag{position:fixed;right:calc(12px + 52px * var(--ui,1));top:12px;transform:scale(var(--ui,1));transform-origin:top right;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
-#bag:hover{border-color:#6cf}
-#bag svg{width:26px;height:26px;fill:none;stroke:#9fd8ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-#bag span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
-/* botão do menu de missões, no canto, à direita do botão do inventário */
-#questsbtn{position:fixed;right:12px;top:12px;transform:scale(var(--ui,1));transform-origin:top right;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
-#questsbtn:hover{border-color:#ffd45a}
-#questsbtn svg{width:24px;height:24px;fill:none;stroke:#ffd45a;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-#questsbtn span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
+/* painel do canto superior direito (ui/corner.ts): os três botões dos menus juntos, com a moldura chanfrada da HUD
+   (.hudp: borda ciano por fora, fundo escuro no ::before); da esquerda para a direita: configurações, inventário, missões */
+#corner{--cc:9px;position:fixed;top:12px;right:12px;z-index:0;display:flex;gap:6px;padding:7px 7px 23px;transform:scale(var(--ui,1));transform-origin:top right;
+  background:var(--slot-ln);clip-path:var(--cut)} /* borda discreta, a mesma dos botões; sem brilho por fora: o clip-path cortaria o drop-shadow do próprio elemento */
+#corner::before{content:'';position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(#0b1a33,#060d1c);clip-path:var(--cut)}
+#corner button{position:relative;width:46px;height:46px;padding:0;display:grid;place-items:center;background:var(--slot);border:1px solid var(--slot-ln);border-radius:6px;cursor:pointer}
+#corner svg{width:26px;height:26px;fill:none;stroke:#9fd8ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#corner span{position:absolute;left:-4px;right:-4px;bottom:-17px;font:11px monospace;color:#7a9ab8;text-align:center;pointer-events:none}
+#setbtn{order:1}
+#bag{order:2}
+#questsbtn{order:3}
+#bag:hover,#setbtn:hover{border-color:#6cf}
+#questsbtn:hover{border-color:var(--gold)}
+#questsbtn svg{width:24px;height:24px;stroke:var(--gold)}
 /* menu de missões */
-#quests{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--ui-shop,1));z-index:15;width:min(520px,94vw);font:13px/1.4 system-ui,'Segoe UI',sans-serif;color:#cfe6f5}
-#quests .frame{max-height:calc(80vh / var(--ui-shop,1));overflow:auto;border:1px solid #3cdcff;background:linear-gradient(#0b1a33f7,#060d1cf7);box-shadow:0 0 18px #3cdcff55}
-#quests header{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid #3cdcff4d;background:linear-gradient(90deg,#3cdcff1f,transparent 60%)}
-#quests h2{flex:1;margin:0;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:#fff}
-#quests .x{border:0;background:none;color:#7f97b0;font-size:22px;line-height:1;cursor:pointer}
-.jr details{margin:10px 12px;border:1px solid #3cdcff33;background:#0a1730b3}
-.jr details.on{border-color:#ffd45a88}
+#quests,#settings{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(var(--ui-shop,1));z-index:15;width:min(520px,94vw);font:13px/1.4 system-ui,'Segoe UI',sans-serif;color:var(--tx)}
+#quests .frame,#settings .frame{max-height:calc(80vh / var(--ui-shop,1));overflow:auto;border:1px solid var(--c);background:var(--panel);box-shadow:0 0 18px rgb(var(--cr)/.33)}
+/* título fixo no topo enquanto a lista rola por baixo dele (o .frame é quem rola); fundo opaco, senão a lista aparece através */
+#quests header,#settings header{position:sticky;top:0;z-index:1;display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);background:linear-gradient(90deg,rgb(var(--cr)/.12),transparent 60%),#0b1a33}
+#quests h2,#settings h2{flex:1;margin:0;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:#fff}
+#quests .x,#settings .x{border:0;background:none;color:var(--dim);font-size:22px;line-height:1;cursor:pointer}
+/* menu de configurações (ui/settings.ts): uma linha por ação, com a tecla num botão; clicar espera a tecla nova */
+#settings .lead{margin:12px 14px 0;color:var(--dim);font-size:12px}
+#settings h3{margin:14px 14px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--c)}
+#settings dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;margin:0 14px;padding:8px 10px;border:1px solid rgb(var(--cr)/.2);background:#0a1730b3}
+#settings dt{color:var(--tx)}
+#settings dd{margin:0;text-align:right}
+#settings dd button,#settings dd span{display:inline-block;min-width:70px;padding:3px 10px;border:1px solid var(--ln);border-radius:4px;background:#03050c;color:#fff;font:600 12px monospace;text-align:center}
+#settings dd button{cursor:pointer}
+#settings dd button:hover{border-color:var(--c)}
+#settings dd button.wait{border-color:var(--gold);color:var(--gold);animation:flicker .6s steps(2) infinite}
+#settings dd button.none{border-color:#ff6a5a;color:#ff8a7a}
+#settings dd span{border-style:dashed;color:var(--dim);font-weight:400}
+#settings footer{display:flex;justify-content:flex-end;padding:14px}
+#settings .reset{padding:6px 14px;border:1px solid #ff8a5a80;background:none;color:#ffb08a;font:12px system-ui,sans-serif;cursor:pointer}
+#settings .reset:hover{background:#ff8a5a1f}
+.jr details{margin:10px 12px;border:1px solid rgb(var(--cr)/.2);background:#0a1730b3}
+.jr details.on{border-color:var(--gold)88}
 .jr summary{list-style:none;cursor:pointer}
 .jr summary::-webkit-details-marker{display:none}
-.jr summary h3::before{content:'▸';color:#3cdcff;transition:transform .15s}
+.jr summary h3::before{content:'▸';color:var(--c);transition:transform .15s}
 .jr details[open] summary h3::before{transform:rotate(90deg)}
 .jr details:not([open]) h3{border-bottom:0}
-.jr h3{display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fff;border-bottom:1px solid #3cdcff22}
-.jr h3 button{margin-left:auto;padding:3px 10px;border:1px solid #ffd45a;background:none;color:#ffd45a;font:11px system-ui,sans-serif;letter-spacing:0;text-transform:none;cursor:pointer}
+.jr h3{display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fff;border-bottom:1px solid rgb(var(--cr)/.13)}
+.jr h3 button{margin-left:auto;padding:3px 10px;border:1px solid var(--gold);background:none;color:var(--gold);font:11px system-ui,sans-serif;letter-spacing:0;text-transform:none;cursor:pointer}
 .jr h3 button:disabled{opacity:.7;cursor:default;border-style:dashed}
 .jr h3 em{margin-left:auto;font-style:normal;font-weight:400;letter-spacing:0;text-transform:none;color:#5dff7a}
 .jr ol{list-style:none;margin:0;padding:6px 12px 10px}
 .jr li{position:relative;padding:6px 0 6px 18px;border-bottom:1px solid #ffffff0d}
 .jr li:last-child{border-bottom:0}
-.jr li::before{content:'';position:absolute;left:2px;top:11px;width:8px;height:8px;border-radius:50%;background:#7f97b0}
+.jr li::before{content:'';position:absolute;left:2px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .jr li.done{opacity:.6}
 .jr li.done::before{background:#5dff7a}
-.jr li.active::before{background:#3cdcff;box-shadow:0 0 6px #3cdcff}
-.jr li.offer::before,.jr li.ready::before{background:#ffd45a;box-shadow:0 0 6px #ffd45a}
+.jr li.active::before{background:var(--c);box-shadow:0 0 6px var(--c)}
+.jr li.offer::before,.jr li.ready::before{background:var(--gold);box-shadow:0 0 6px var(--gold)}
 .jr li b{display:block;color:#fff}
-.jr li small{display:block;color:#7f97b0;font-size:11px}
-.jr li span{display:block;margin-top:2px;color:#ffd45a}
-.jr h3 .play{margin-left:0;border-color:#3cdcff88;color:#3cdcff}
-.jr h3 .play:hover{border-color:#3cdcff;background:#3cdcff1a}
-.jr p{margin:14px;color:#7f97b0}
-.jr li .take{position:absolute;right:0;top:50%;transform:translateY(-50%);padding:4px 12px;border:1px solid #ffd45a;background:linear-gradient(#5a4a10,#3a2f08);color:#ffd45a;font:600 11px system-ui,sans-serif;cursor:pointer}
+.jr li small{display:block;color:var(--dim);font-size:11px}
+.jr li span{display:block;margin-top:2px;color:var(--gold)}
+.jr h3 .play{margin-left:0;border-color:rgb(var(--cr)/.53);color:var(--c)}
+.jr h3 .play:hover{border-color:var(--c);background:rgb(var(--cr)/.1)}
+.jr p{margin:14px;color:var(--dim)}
+.jr li .take{position:absolute;right:0;top:50%;transform:translateY(-50%);padding:4px 12px;border:1px solid var(--gold);background:linear-gradient(#5a4a10,#3a2f08);color:var(--gold);font:600 11px system-ui,sans-serif;cursor:pointer}
 .jr li .take:disabled{opacity:.5;cursor:default}
 .jr li:has(.take){padding-right:96px}
 #shop .jr{max-width:640px;margin:0 auto}
-#hotbar{position:fixed;left:50%;bottom:calc(26px * var(--ui,1));transform:translateX(-50%) scale(var(--ui,1));transform-origin:bottom center;display:flex;gap:6px}
-#hotbar button{position:relative;width:46px;height:46px;padding:0;display:grid;place-items:center;background:#0b1220cc;border:1px solid #2a4a6a;border-radius:6px;cursor:pointer}
-#hotbar button:disabled{opacity:.45;cursor:default}
-#hotbar button.gap{margin-left:14px}
+/* moldura em imagem (public/ui/hotbar.png, 2172x724 na origem, guardada pela metade, aqui a 644px); casas e barras são posicionadas por hotbar.ts.
+   Só a silhueta da moldura (::before) segura o clique: as sobras transparentes da imagem deixam o clique ir para o jogo */
+#hotbar{position:fixed;left:50%;bottom:calc(-18px * var(--ui,1));width:644px;aspect-ratio:2172/724;transform:translateX(-50%) scale(var(--ui,1));transform-origin:bottom center;
+  background:url(/ui/hotbar.png) 0 0/100% 100% no-repeat;pointer-events:none}
+#hotbar::before{content:'';position:absolute;inset:0;pointer-events:auto;clip-path:polygon(3% 48%,10% 44%,21% 26%,41% 26%,44% 34%,56% 34%,59% 26%,79% 26%,90% 44%,97% 48%,97% 86%,3% 86%)}
+#hotbar button{position:absolute;padding:0;display:grid;place-items:center;background:none;border:1px solid transparent;border-radius:6px;cursor:pointer;pointer-events:auto}
+#hotbar button:disabled{cursor:default}
+#hotbar button:disabled i{opacity:.45}
 #hotbar button:hover:enabled{border-color:#6cf}
 #hotbar button.on{border-color:#4cf;box-shadow:0 0 10px #4cf9,inset 0 0 8px #4cf5}
-#hotbar button span{position:absolute;left:0;right:0;bottom:-18px;font:12px monospace;color:#789;text-align:center}
+/* tecla da casa, no canto de baixo */
+#hotbar button span{position:absolute;left:4px;bottom:1px;font:10px monospace;color:#7a9ab8;text-shadow:0 0 2px #000;pointer-events:none}
 #hotbar svg,#hotbar img{pointer-events:none}
-#hotbar i{display:grid;place-items:center}
+#hotbar button i{display:grid;place-items:center}
 /* cargas prontas, no canto de cima da casa */
 #hotbar em{position:absolute;right:3px;top:1px;font:bold 12px monospace;font-style:normal;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000;pointer-events:none}
 /* roda de recarga: fatia escura que encolhe no sentido horário, com os segundos no meio */
 #hotbar b{position:absolute;inset:0;border-radius:5px;display:grid;place-items:center;font:bold 17px monospace;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000;pointer-events:none}
 #hotbar img{width:40px;height:40px}
+/* velocidade, no vão escuro entre as asas da moldura */
+#hotbar .spd{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:bold 14px monospace;color:var(--hi);text-shadow:0 0 6px var(--c);white-space:nowrap}
+/* barras das asas (escudo em cima, vida embaixo), pintadas cheias na imagem: <i> escurece a parte que falta, da ponta de
+   fora para dentro. O recorte acompanha a forma de cada barra */
+#hotbar .bar{position:absolute;overflow:hidden}
+#hotbar .bar i{position:absolute;top:0;bottom:0;left:0;width:calc((1 - var(--v,1)) * 100%);background:#03101cd9;transition:width .2s}
+#hotbar .shL,#hotbar .shR{clip-path:polygon(7.5% 0,92.5% 0,100% 100%,0 100%)}
+#hotbar .hpL,#hotbar .hpR{clip-path:polygon(6.8% 0,93.2% 0,100% 100%,0 100%)}
+#hotbar .shR i,#hotbar .hpR i{left:auto;right:0}
 #shop{z-index:1} /* o hangar aberto fica por cima da barra de atalhos */
 
 /* ---------- título do mapa: aparece ao entrar, segura e some ---------- */
@@ -230,60 +271,60 @@ canvas{display:block;cursor:crosshair}
 #loading{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
   background:radial-gradient(circle at 50% 40%,#0c1a33,#03050c 70%);transition:opacity .5s}
 #loading.done{opacity:0;pointer-events:none}
-#loading h1{margin:0;padding-left:.4em;font:300 34px system-ui,sans-serif;letter-spacing:.4em;text-transform:uppercase;text-align:center;color:#e6f8ff;text-shadow:0 0 18px #3cdcff}
-#loading .bar{width:min(420px,70vw);height:6px;background:#ffffff14;border:1px solid #3cdcff4d}
-#loading .bar i{display:block;width:0;height:100%;background:linear-gradient(90deg,#1a8fd0,#3cdcff);box-shadow:0 0 8px #3cdcff99;transition:width .2s}
+#loading h1{margin:0;padding-left:.4em;font:300 34px system-ui,sans-serif;letter-spacing:.4em;text-transform:uppercase;text-align:center;color:var(--hi);text-shadow:0 0 18px var(--c)}
+#loading .bar{width:min(420px,70vw);height:6px;background:#ffffff14;border:1px solid var(--ln)}
+#loading .bar i{display:block;width:0;height:100%;background:linear-gradient(90deg,#1a8fd0,var(--c));box-shadow:0 0 8px rgb(var(--cr)/.6);transition:width .2s}
 /* conta do piloto, na tela de carregamento */
-#pilot{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(340px,80vw);padding:16px;border:1px solid #3cdcff4d;background:#0a1730cc;font:13px system-ui,sans-serif;color:#cfe6f5}
+#pilot{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(340px,80vw);padding:16px;border:1px solid var(--ln);background:#0a1730cc;font:13px system-ui,sans-serif;color:var(--tx)}
 #pilot h2{grid-column:1/3;margin:0 0 2px;font:600 13px system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#fff}
-#pilot input{grid-column:1/3;padding:8px 10px;border:1px solid #3cdcff4d;background:#03050c;color:#e6f8ff;font:inherit}
-#pilot input:focus{outline:none;border-color:#3cdcff}
-#pilot button{padding:8px 10px;border:1px solid #3cdcff;background:linear-gradient(#1c8fc0,#0e5a86);color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer}
+#pilot input{grid-column:1/3;padding:8px 10px;border:1px solid var(--ln);background:#03050c;color:var(--hi);font:inherit}
+#pilot input:focus{outline:none;border-color:var(--c)}
+#pilot button{padding:8px 10px;border:1px solid var(--c);background:var(--btn);color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer}
 #pilot button:disabled{opacity:.5;cursor:wait}
-#pilot .guest{grid-column:1/3;border-color:#3cdcff4d;background:none;color:#9fc0d8;font-weight:400}
+#pilot .guest{grid-column:1/3;border-color:var(--ln);background:none;color:#9fc0d8;font-weight:400}
 #pilot .msg{grid-column:1/3;min-height:1.2em;margin:0;font:12px system-ui,sans-serif;color:#ffb08a;letter-spacing:0}
-#pilot small{grid-column:1/3;color:#7f97b0;font-size:11px;line-height:1.4}
+#pilot small{grid-column:1/3;color:var(--dim);font-size:11px;line-height:1.4}
 #shop .acct{display:flex;align-items:center;gap:8px;margin-right:14px;font-size:12px;color:var(--dim)}
 #shop .acct b{color:#fff}
 #shop .acct button{padding:3px 8px;border:1px solid var(--ln);color:var(--tx)}
 #shop .acct button:hover{border-color:var(--c)}
-#loading p{margin:0;font:12px monospace;color:#7f97b0;letter-spacing:.08em}
+#loading p{margin:0;font:12px monospace;color:var(--dim);letter-spacing:.08em}
 /* pergunta do portal (ui/portal.ts): no centro da tela, com a moldura chanfrada do painel da nave (.hudp), sem transparência */
-#gate{--cut:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);
-  position:fixed;left:50%;top:50%;width:440px;transform:translate(-50%,-50%) scale(var(--ui,1));filter:drop-shadow(0 0 8px #3cdcff59);
-  font:18px system-ui,'Segoe UI',sans-serif;color:#e6f8ff;text-align:center}
-#gate .box{position:relative;z-index:0;padding:24px 28px 22px;background:#3cdcff;clip-path:var(--cut)}
+#gate{--cc:12px;
+  position:fixed;left:50%;top:50%;width:440px;transform:translate(-50%,-50%) scale(var(--ui,1));filter:drop-shadow(0 0 8px rgb(var(--cr)/.35));
+  font:18px system-ui,'Segoe UI',sans-serif;color:var(--hi);text-align:center}
+#gate .box{position:relative;z-index:0;padding:24px 28px 22px;background:var(--c);clip-path:var(--cut)}
 #gate .box::before{content:'';position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(#0b1a33,#060d1c);clip-path:var(--cut)}
-#gate button{margin:20px 8px 0;min-width:130px;padding:10px 0;border:1px solid #2a4a6a;border-radius:4px;background:#0b1220;color:#9fd8ff;font:600 15px system-ui,sans-serif;cursor:pointer}
+#gate button{margin:20px 8px 0;min-width:130px;padding:10px 0;border:1px solid var(--slot-ln);border-radius:4px;background:var(--slot);color:#9fd8ff;font:600 15px system-ui,sans-serif;cursor:pointer}
 #gate button:hover{border-color:#6cf}
-#gate .yes{border-color:#ffd45a;color:#ffd45a}
+#gate .yes{border-color:var(--gold);color:var(--gold)}
 #gate .yes:hover{border-color:#ffe48a}
 #map-title{position:fixed;top:20%;left:0;right:0;padding-left:.5em;text-align:center;pointer-events:none;
-  font:300 46px system-ui,sans-serif;letter-spacing:.5em;text-transform:uppercase;color:#e6f8ff;
-  text-shadow:0 0 18px #3cdcff,0 0 2px #000;animation:map-title 4.5s ease-out forwards}
-#map-title::after{content:'';display:block;width:220px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,#3cdcff,transparent)}
+  font:300 46px system-ui,sans-serif;letter-spacing:.5em;text-transform:uppercase;color:var(--hi);
+  text-shadow:0 0 18px var(--c),0 0 2px #000;animation:map-title 4.5s ease-out forwards}
+#map-title::after{content:'';display:block;width:220px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,var(--c),transparent)}
 @keyframes map-title{0%{opacity:0;letter-spacing:.9em}20%{opacity:1;letter-spacing:.5em}75%{opacity:1}100%{opacity:0}}
 
 /* ---------- HUD: painéis compactos de cantos chanfrados. #hud = jogador (canto superior esquerdo); #target = alvo (topo, centro) ---------- */
 /* a borda chanfrada é feita com duas camadas recortadas: a de fora na cor da borda, a de dentro (::before) escura */
-.hudp{--cut:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
-  position:fixed;width:330px;pointer-events:none;font:12px/1.25 system-ui,'Segoe UI',sans-serif;color:#cfe6f5;filter:drop-shadow(0 0 6px var(--glow))}
+.hudp{
+  position:fixed;width:330px;pointer-events:none;font:12px/1.25 system-ui,'Segoe UI',sans-serif;color:var(--tx);filter:drop-shadow(0 0 6px var(--glow))}
 .hudp .box{position:relative;z-index:0;display:flex;align-items:center;gap:10px;padding:7px 12px 7px 7px;background:var(--edge);clip-path:var(--cut)}
 .hudp .box::before{content:'';position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(#0b1a33f2,#060d1cf2);clip-path:var(--cut)}
 .hudp svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.hudp .pt{position:relative;z-index:0;flex:none;width:66px;height:66px;background:#3cdcff99;clip-path:var(--cut)}
+.hudp .pt{position:relative;z-index:0;flex:none;width:66px;height:66px;background:rgb(var(--cr)/.6);clip-path:var(--cut)}
 .hudp .pt::before{content:'';position:absolute;inset:1px;z-index:-1;background:radial-gradient(circle at 50% 40%,#123058,#07122a 75%);clip-path:var(--cut)}
 .hudp .pt img{display:block;width:100%;height:100%;object-fit:contain}
 .hudp .hi{flex:1;min-width:0}
-.hudp .r1{display:flex;align-items:center;gap:10px;padding-bottom:4px;border-bottom:1px solid #3cdcff33}
+.hudp .r1{display:flex;align-items:center;gap:10px;padding-bottom:4px;border-bottom:1px solid rgb(var(--cr)/.2)}
 .hudp .r1>div{flex:1;min-width:0}
 .hudp .nm{font-size:14px;color:#fff}
-.hudp .sub{display:block;font-size:11px;color:#7f97b0}
+.hudp .sub{display:block;font-size:11px;color:var(--dim)}
 .hudp .sub.on{color:#ff7a6a}
-.hudp .cr{display:flex;align-items:center;gap:5px;color:#ffd45a;font-size:13px}
+.hudp .cr{display:flex;align-items:center;gap:5px;color:var(--gold);font-size:13px}
 .hudp .br{display:flex;align-items:center;gap:7px;margin-top:5px}
-.hudp .hp{--a:#5dff7a;--b:#27c24a;--d:#0b2c18}
-.hudp .sh{--a:#5ad4ff;--b:#1e9be8;--d:#0a2238}
+.hudp .hp{--a:var(--hp);--b:#27c24a;--d:#0b2c18}
+.hudp .sh{--a:var(--sh);--b:#1e9be8;--d:#0a2238}
 .hudp .br svg{color:var(--a)}
 .hudp .tr{position:relative;flex:1;height:16px;border:1px solid var(--b);border-radius:8px;background:var(--d);overflow:hidden}
 .hudp .tr i{position:absolute;left:2px;top:2px;bottom:2px;width:calc(var(--v,1)*(100% - 4px));border-radius:6px;
@@ -291,12 +332,12 @@ canvas{display:block;cursor:crosshair}
 .hudp .tr span{position:absolute;right:8px;top:0;line-height:16px;font-size:11px;font-weight:700;color:var(--a);text-shadow:0 0 3px #000,0 0 3px #000}
 .hudp .tr span b{color:#fff}
 /* conversa do Comandante Augusto (tutorial): painel no rodapé, acima da barra de atalhos */
-#talk{position:fixed;left:50%;bottom:calc(96px * var(--ui,1));transform:translateX(-50%) scale(var(--ui,1));transform-origin:bottom center;z-index:20;
-  display:flex;gap:14px;align-items:stretch;width:min(640px,94vw);box-sizing:border-box;padding:12px 16px 12px 12px;border:1px solid #3cdcff;background:linear-gradient(#0b1a33f7,#060d1cf7);
-  box-shadow:0 0 18px #3cdcff55;font:14px/1.45 system-ui,'Segoe UI',sans-serif;color:#cfe6f5}
+#talk{position:fixed;left:50%;bottom:calc(190px * var(--ui,1));transform:translateX(-50%) scale(var(--ui,1));transform-origin:bottom center;z-index:20;
+  display:flex;gap:14px;align-items:stretch;width:min(640px,94vw);box-sizing:border-box;padding:12px 16px 12px 12px;border:1px solid var(--c);background:var(--panel);
+  box-shadow:0 0 18px rgb(var(--cr)/.33);font:14px/1.45 system-ui,'Segoe UI',sans-serif;color:var(--tx)}
 #talk[hidden]{display:none}
 /* retrato: recorte do rosto e dos ombros, com moldura dourada */
-#talk .face{flex:none;width:120px;height:140px;overflow:hidden;border:2px solid #ffd45a;background:#000;box-shadow:0 0 12px #ffd45a44}
+#talk .face{flex:none;width:120px;height:140px;overflow:hidden;border:2px solid var(--gold);background:#000;box-shadow:0 0 12px var(--gold)44}
 #talk .face img{display:block}
 /* sem rosto (transmissão, gravação, terminal): estática que corre, com um rótulo */
 #talk .face{position:relative}
@@ -304,34 +345,67 @@ canvas{display:block;cursor:crosshair}
 #talk .face.static{border-color:#5a7a99;box-shadow:none;background:repeating-linear-gradient(0deg,#0d1622 0 2px,#16263a 2px 3px,#0a121c 3px 5px);background-size:100% 9px;animation:static .35s steps(4) infinite}
 @keyframes static{to{background-position:0 9px}}
 #talk .face .sig{display:none}
-#talk .face.static .sig{display:grid;place-items:center;position:absolute;inset:0;font:600 11px monospace;letter-spacing:.2em;color:#8fb3d6;text-shadow:0 0 6px #3cdcff}
+#talk .face.static .sig{display:grid;place-items:center;position:absolute;inset:0;font:600 11px monospace;letter-spacing:.2em;color:#8fb3d6;text-shadow:0 0 6px var(--c)}
 /* silêncio: só a moldura, sem texto */
 #talk.quiet .who,#talk.quiet .act{visibility:hidden}
 #talk .btns{display:flex;gap:8px}
-#talk .no{padding:6px 14px;border:1px solid #5a7a99;background:none;color:#cfe6f5}
+#talk .no{padding:6px 14px;border:1px solid #5a7a99;background:none;color:var(--tx)}
 #talk .go:disabled,#talk .no:disabled{opacity:.35;cursor:default}
 /* transmissões soltas das missões: legenda no topo, que chia e some */
 #radio{position:fixed;left:50%;top:calc(130px * var(--ui,1));transform:translateX(-50%) scale(var(--ui,1));transform-origin:top center;max-width:min(520px,90vw);padding:6px 14px;
-  text-align:center;font:italic 15px system-ui,'Segoe UI',sans-serif;color:#cfe6f5;text-shadow:0 0 8px #3cdcff;pointer-events:none;animation:flicker .18s steps(2) 6}
-#radio small{display:block;font-style:normal;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#7f97b0}
+  text-align:center;font:italic 15px system-ui,'Segoe UI',sans-serif;color:var(--tx);text-shadow:0 0 8px var(--c);pointer-events:none;animation:flicker .18s steps(2) 6}
+#radio small{display:block;font-style:normal;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 @keyframes flicker{50%{opacity:.35}} /* largura e recorte vêm de cada personagem (WHO, em ui/tutorial.ts) */
 #talk .body{flex:1;min-width:0;display:flex;flex-direction:column}
 #talk .who{margin-bottom:6px}
 #talk b{display:block;color:#fff;font-size:15px}
-#talk small{display:block;color:#7f97b0;font-size:11px}
+#talk small{display:block;color:var(--dim);font-size:11px}
 #talk p{flex:1;margin:0 0 10px;min-height:3em}
 #talk .act{display:flex;justify-content:space-between;align-items:center}
 #talk button{font:inherit;cursor:pointer}
-#talk .go{padding:6px 18px;border:1px solid #3cdcff;background:linear-gradient(#1c8fc0,#0e5a86);color:#fff;font-weight:600}
-#talk .skip{padding:0;border:0;background:none;color:#7f97b0;font-size:12px;text-decoration:underline}
-/* objetivo do tutorial, abaixo do painel do jogador */
-#goal{position:fixed;left:12px;top:calc(12px + (var(--hud-h,92px) + 8px) * var(--ui,1));transform:scale(var(--ui,1));transform-origin:top left;max-width:300px;
-  padding:7px 11px;border-left:3px solid #ffd45a;background:#0b1220cc;font:13px/1.35 system-ui,'Segoe UI',sans-serif;color:#fff;pointer-events:none}
-#goal small{display:block;color:#ffd45a;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-#goal em{display:block;margin-top:3px;color:#7f97b0;font-size:11px;font-style:normal}
-#goal .ev small{color:#5ad1ff}
-#goal .ev.furia small{color:#ff4d6d}
-#goal small + .ev, #goal em + .ev{margin-top:7px;padding-top:7px;border-top:1px solid #ffffff1f}
-#hud{left:12px;top:12px;transform:scale(var(--ui,1));transform-origin:top left;--edge:#3cdcff;--glow:#3cdcff59}
+#talk .go{padding:6px 18px;border:1px solid var(--c);background:var(--btn);color:#fff;font-weight:600}
+#talk .skip{padding:0;border:0;background:none;color:var(--dim);font-size:12px;text-decoration:underline}
+/* painel de missões (ui/missions.ts), abaixo do painel do jogador: moldura em imagem, em 9 partes (os cantos com os
+   degraus ficam fixos, as bordas esticam com a altura). Recortes em px da imagem (678x430): 60 em cima (até a linha do
+   título), 218 à direita, 45 embaixo, 230 à esquerda; desenhados a 60% */
+#goal{position:fixed;left:12px;top:calc(12px + (var(--hud-h,92px) + 8px) * var(--ui,1));transform:scale(var(--ui,1));transform-origin:top left;width:330px;box-sizing:border-box;
+  padding:14px 16px 28px;border-style:solid;border-width:0;border-image:url(/ui/missions.png) 60 218 45 230 fill / 36px 131px 27px 138px;
+  font:12px/1.35 system-ui,'Segoe UI',sans-serif;color:var(--tx);pointer-events:none}
+#goal svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* títulos das listas: clicar abre e fecha */
+#goal .hd{display:flex;align-items:center;gap:8px;width:100%;padding:0 2px;margin:0 0 12px;border:0;background:none;color:#fff;font:600 13px system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;pointer-events:auto}
+#goal .hd .chev{margin-left:auto;display:grid;color:var(--dim)}
+#goal .hd.sub{margin:8px 0 6px;padding-top:8px;border-top:1px solid rgb(var(--cr)/.2)}
+/* cartão de uma missão: borda chanfrada em duas camadas (fora na cor, dentro escuro), como .hudp; o primeiro, dourado */
+#goal .card{--cc:7px;--edge:rgb(var(--cr)/.6);position:relative;z-index:0;display:flex;align-items:center;gap:10px;margin-bottom:6px;padding:8px 10px;background:var(--edge);clip-path:var(--cut)}
+#goal .card::before{content:'';position:absolute;inset:1px;z-index:-1;background:linear-gradient(#0b1a33f2,#060d1cf2);clip-path:var(--cut)}
+#goal .card.on{--edge:var(--gold)}
+#goal .card.on::before{background:linear-gradient(#2a2208f2,#0d0f12f2)}
+#goal .ic{display:grid;place-items:center;flex:none;width:28px;height:28px;padding-right:10px;border-right:1px solid rgb(var(--cr)/.25)}
+#goal .card.on .ic{border-color:#ffd45a55}
+#goal .ic svg{width:24px;height:24px}
+#goal .tx{flex:1;min-width:0;color:#a9bfd3}
+#goal .tx b{display:block;color:#fff;font-size:13px}
+#goal .tx em{display:block;margin-top:2px;color:var(--dim);font-size:11px;font-style:normal}
+#goal .rt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#goal .d{display:flex;align-items:center;gap:4px;color:var(--gold);font-weight:600;white-space:nowrap}
+#goal .d svg{width:12px;height:12px}
+#goal .n{color:#fff;font-weight:600}
+#goal .pb{width:64px;height:5px;border-radius:3px;background:#ffffff14;overflow:hidden}
+#goal .pb i{display:block;height:100%;background:var(--c);box-shadow:0 0 6px var(--c)}
+/* evento do setor: cartão ciano (ou vermelho, na Fúria) */
+#goal .ev{--edge:#5ad1ff}
+#goal .ev.furia{--edge:#ff4d6d}
+#goal .ev small{display:block;color:var(--edge);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+/* acompanhar: o cartão inteiro é clicável (menos o acompanhado, o primeiro); o botão deixa isso à vista */
+#goal .card[data-pin]{pointer-events:auto;cursor:pointer}
+#goal .card[data-pin]:hover{--edge:var(--c)}
+#goal .pin{padding:2px 8px;border:1px solid #ffd45a99;background:none;color:var(--gold);font:600 10px system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+#goal .pin:hover{background:#ffd45a1a}
+#goal small.pin{border:0;padding:0;color:#ffd45aaa;font-weight:400;cursor:default}
+#goal ul{list-style:none;margin:0;padding:0 2px}
+#goal li{padding:3px 0;color:var(--dim);font-size:11px}
+#goal li b{display:block;color:#fff;font-size:12px;font-weight:600}
+#hud{left:12px;top:12px;transform:scale(var(--ui,1));transform-origin:top left;--edge:var(--c);--glow:rgb(var(--cr)/.35)}
 #target{left:50%;top:12px;transform:translateX(-50%) scale(var(--ui,1));transform-origin:top center;--edge:#ff6a5a;--glow:#ff6a5a59}
 #target .pt{background:#ff6a5a99}
