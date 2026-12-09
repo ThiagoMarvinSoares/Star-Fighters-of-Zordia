@@ -44,8 +44,7 @@ addEventListener('keydown', ev => {
   if (ev.target instanceof HTMLInputElement) return; // digitando (login do piloto): as teclas não são comandos do jogo
   // as teclas de cada ação vêm de keys.ts (o jogador troca no menu de configurações)
   const slot = SLOTS.findIndex(a => pressed(ev, a)); // casas da barra de atalhos
-  if (slot >= 0) { if (!ev.repeat) useSlot(slot); } // tecla segurada não repete: um aperto, um uso
-  else if (pressed(ev, 'fire')) { ev.preventDefault(); p.firing = !p.firing; }
+  if (slot >= 0) { ev.preventDefault(); if (!ev.repeat) useSlot(slot); } // tecla segurada não repete: um aperto, um uso (preventDefault: o Espaço não rola a página)
   else if (pressed(ev, 'auto')) p.auto = !p.auto;
   else if (pressed(ev, 'flare')) { if (!ev.repeat) p.flare = true; } // flare: desvia os teleguiados (sim.ts)
   else if (pressed(ev, 'dodge')) { if (!ev.repeat) { p.dodge = true; p.dodgeTo = toWorld(); } } // esquiva: para onde o mouse aponta, meio segundo sem dano

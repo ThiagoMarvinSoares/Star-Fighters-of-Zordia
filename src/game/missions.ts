@@ -93,7 +93,7 @@ export const MISSIONS: Mission[] = [
       'Vamos ao primeiro serviço. Aqui por perto rondam alguns Drones, criaturas orgânicas que só atacam quem mexe com elas. Trave a mira em um, abra fogo e veja como eles se desfazem.',
       'Derrube três e volte aqui para conversarmos. E não vá longe demais: lá no fundo do setor a coisa fica feia.',
     ],
-    goal: {kill: 'drone', count: 3}, text: 'Destrua 3 Drones', hint: 'Clique num Drone para mirar · {slot1} ou {fire} liga os canhões',
+    goal: {kill: 'drone', count: 3}, text: 'Destrua 3 Drones', hint: 'Clique num Drone para mirar · {slot1} liga os canhões',
     end: [
       'Olha só, voltou inteiro! Estou começando a gostar de você.',
       'Cada inimigo derrubado rende créditos, e é aqui no hangar da estação que eles viram equipamento.',

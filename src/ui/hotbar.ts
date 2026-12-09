@@ -50,7 +50,7 @@ const bestIcon = (type: ModType, fallback: string) => modIcon(best(type), fallba
 // As casas de agora: mudam quando o equipamento muda, por isso são montadas a cada uso. Casa i = tecla i+1.
 function slots(): Slot[] {
   return [
-    // acesa sempre que os lasers estão liberados para atirar: ligados aqui (ou no Espaço) ou pela mira automática (T)
+    // acesa sempre que os lasers estão liberados para atirar: ligados aqui (casa 1: tecla 1 ou Espaço) ou pela mira automática (T)
     {name: 'Canhões', icon: () => bestIcon('laser', CANNON), active: () => p.firing || p.auto, use: () => { p.firing = !p.firing; }},
     // um por míssil equipado: o número no canto são as cargas prontas dele; sem nenhuma, a roda conta os segundos até
     // a próxima voltar

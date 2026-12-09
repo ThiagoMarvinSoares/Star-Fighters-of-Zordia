@@ -1437,8 +1437,9 @@ for (const dir of keys(FOLDERS)) for (const f of readdirSync(`public/models/${di
   assert.deepEqual([keysOf('auto'), keysOf('flare')], [['KeyF'], []], 'F vai para a mira automática e sai do flare');
   assert.equal(keyText('flare'), '—');
   assert.equal(withKeys('{auto} liga a mira · {nada} fica'), 'F liga a mira · {nada} fica');
-  rebind('fire', 'Escape'); rebind('fire', 'Enter');
-  assert.deepEqual(keysOf('fire'), ['Space'], 'Esc e Enter são fixos');
+  assert.equal(keyText('slot1'), '1 ou Espaço', 'canhões: uma ação só, no 1 e no Espaço');
+  rebind('slot1', 'Escape'); rebind('slot1', 'Enter');
+  assert.deepEqual(keysOf('slot1'), ['Digit1', 'Space'], 'Esc e Enter são fixos');
   resetKeys();
   assert.deepEqual([keysOf('auto'), keysOf('flare')], [['KeyT'], ['KeyF']], 'padrões de volta');
 }

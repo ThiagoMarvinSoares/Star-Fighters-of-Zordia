@@ -4,12 +4,12 @@
 // Textos que citam teclas (dicas das missões, rótulos e títulos da barra e dos botões) leem daqui, então acompanham a troca.
 
 type SlotAction = `slot${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
-export type Action = SlotAction | 'fire' | 'auto' | 'flare' | 'dodge' | 'shop' | 'quests' | 'settings' | 'uiUp' | 'uiDown' | 'fps';
+export type Action = SlotAction | 'auto' | 'flare' | 'dodge' | 'shop' | 'quests' | 'settings' | 'uiUp' | 'uiDown' | 'fps';
 /** as casas da barra, na ordem */
 export const SLOTS = Array.from({length: 9}, (_, i) => `slot${i + 1}` as SlotAction);
 export const ACTIONS: { id: Action; group: string; label: string; keys: string[] }[] = [
-  ...SLOTS.map((id, i) => ({id, group: 'Combate', label: `Casa ${i + 1} da barra${i ? '' : ' (canhões)'}`, keys: [`Digit${i + 1}`]})),
-  {id: 'fire', group: 'Combate', label: 'Ligar e desligar os canhões', keys: ['Space']},
+  // casa 1 = canhões: a mesma ação no 1 e no Espaço (antes eram duas ações que faziam a mesma coisa)
+  ...SLOTS.map((id, i) => ({id, group: 'Combate', label: i ? `Casa ${i + 1} da barra` : 'Ligar e desligar os canhões (casa 1)', keys: i ? [`Digit${i + 1}`] : ['Digit1', 'Space']})),
   {id: 'auto', group: 'Combate', label: 'Mira automática', keys: ['KeyT']},
   {id: 'flare', group: 'Combate', label: 'Flare (desvia os teleguiados)', keys: ['KeyF']},
   {id: 'dodge', group: 'Combate', label: 'Esquiva (para o lado do mouse)', keys: ['ShiftLeft', 'ShiftRight']},
@@ -28,6 +28,10 @@ const STORE = 'star-fighters-of-zordia:keys';
  *  teclado dele (a posição não diz isso: a tecla depois do L é ";" num teclado americano e "Ç" num brasileiro) */
 let custom: Partial<Record<Action, string[]>> = {}, printed: Record<string, string> = {};
 try { ({custom = {}, printed = {}} = JSON.parse(localStorage.getItem(STORE) ?? '{}')); } catch {}
+// A antiga ação 'fire' (canhões no Espaço) virou parte da casa 1: as teclas que o jogador tinha nela passam para lá.
+// Quem a mudou não tem mais o Espaço garantido (pode estar noutra ação), então a base é só o 1.
+const legacy = custom as Record<string, string[] | undefined>;
+if (legacy.fire) { custom.slot1 = [...new Set([...(custom.slot1 ?? ['Digit1']), ...legacy.fire])]; delete legacy.fire; }
 const listeners: (() => void)[] = [];
 /** avisa quem mostra teclas (barra, botões) que algo mudou */
 export const onKeys = (fn: () => void) => listeners.push(fn);

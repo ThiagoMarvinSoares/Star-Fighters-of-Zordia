@@ -91,7 +91,7 @@ canvas{display:block;cursor:crosshair}
 #shop .cell img,#shop .ic img{width:100%;height:100%;object-fit:contain}
 #shop .cell:hover{box-shadow:0 0 8px var(--k)}
 #shop .cell.on{box-shadow:0 0 0 2px #fff,0 0 12px var(--k)}
-#shop .cell.empty{border:1px dashed rgb(var(--cr)/.17);background:repeating-linear-gradient(45deg,#ffffff06 0 4px,transparent 4px 8px)}
+#shop .cell.empty{border:1px dashed rgb(var(--cr)/.45);background:repeating-linear-gradient(45deg,rgb(var(--cr)/.07) 0 4px,transparent 4px 8px)}
 #shop .cell.empty:hover{box-shadow:none}
 /* inventário: categorias empilhadas numa lista de altura fixa, com rolagem */
 #shop aside h4 svg{color:var(--c)}
