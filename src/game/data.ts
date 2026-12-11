@@ -156,7 +156,8 @@ export const START = {credits: 300, ship: 'astraeus', mods: ['L1', 'L1', 'S1', '
 // slots. Os créditos ficam todos para os módulos.
 // Só a nave de ataque leva chip (Multialvo e o Chip de Dano do Leviatã) e computador de mira.
 /** experiência total para chegar a cada nível (SHIP_XP[0] = nível 1), a mesma escala para as três naves. Ritmo medido
- *  no modelo de economia do teste: os primeiros níveis em poucos minutos, o 20 por volta de 80 minutos de caça (o teste mede). */
+ *  no modelo de economia do teste: os primeiros níveis em poucos minutos, o 20 por volta de 2 horas de caça (o teste mede;
+ *  ritmo provisório, a ser balanceado). */
 export const SHIP_XP = [0, 2000, 5000, 10000, 17000, 26000, 38000, 53000, 72000, 95000,
                         123000, 156000, 195000, 240000, 292000, 352000, 420000, 497000, 584000, 680000];
 type Per = number | number[]; // um valor por nível, ou um só para todos
@@ -169,19 +170,20 @@ function levels(t: { hp: Per; speed: Per; cargo: Per; slots: Record<ModType, Per
                                  slots: Object.fromEntries(Object.entries(t.slots).map(([k, v]) => [k, at(v, i)])) as Record<ModType, number>}));
 }
 export const SHIPS: Record<ShipKey, ShipDef> = {
-  // Ataque: o jogo todo é balanceado em volta dela. Nível 1 = o antigo Scout; 5 = Corvette; 10 = Cruiser; 14 =
-  // Interceptor; 20 = a antiga Astraeus de tier 5 (é contra ela que o Leviatã está calibrado). Cada nível destrava algo.
+  // Ataque: o jogo todo é balanceado em volta dela. Nível 1 = o antigo Scout; 20 = a antiga Astraeus de tier 5 (é
+  // contra ela que o Leviatã está calibrado). Cada nível destrava algo, e o salto do 10 ao 20 é maior que o do 1 ao 10:
+  // casco +3.700 e +9.100, lasers +4 e +7, P.E.T.s +1 e +3.
   //          nível:  1     2     3     4     5     6     7     8     9     10     11     12     13     14     15     16     17     18     19     20
   astraeus: {name: 'Astraeus', role: 'Ataque', r: 30, levels: levels({
-    hp:      [1200, 1700, 2300, 3000, 4000, 5000, 6200, 7500, 9000, 11000, 11300, 11600, 11900, 12200, 12500, 12800, 13100, 13400, 13700, 14000],
+    hp:      [1200, 1500, 1800, 2100, 2500, 2900, 3300, 3800, 4300, 4900,  5600,  6300,  7100,  7900,  8800,  9700,  10700, 11700, 12800, 14000],
     speed:   [260,  263,  266,  269,  272,  275,  278,  281,  284,  287,   290,   293,   296,   300,   305,   310,   315,   320,   325,   330],
     cargo:   ramp(60, 180),
     slots: {
-      laser:   [3,    4,    5,    5,    6,    7,    7,    8,    9,    10,    10,    10,    10,    11,    11,    12,    12,    13,    13,    14],
-      shield:  [1,    1,    1,    2,    2,    2,    3,    3,    3,    3,     4,     4,     4,     4,     5,     5,     5,     5,     5,     5],
-      engine:  [1,    1,    1,    1,    2,    2,    2,    2,    2,    3,     3,     3,     3,     3,     3,     3,     3,     3,     3,     3],
-      missile: [1,    1,    1,    1,    1,    1,    1,    2,    2,    2,     2,     3,     3,     3,     3,     3,     3,     3,     3,     3],
-      pet:     [0,    0,    0,    0,    1,    1,    1,    1,    2,    2,     2,     2,     3,     3,     3,     3,     4,     4,     4,     4],
+      laser:   [3,    3,    4,    4,    5,    5,    5,    6,    6,    7,     7,     8,     8,     9,     10,    10,    11,    12,    13,    14],
+      shield:  [1,    1,    1,    1,    2,    2,    2,    2,    2,    2,     3,     3,     3,     4,     4,     4,     4,     5,     5,     5],
+      engine:  [1,    1,    1,    1,    1,    1,    2,    2,    2,    2,     2,     2,     2,     2,     3,     3,     3,     3,     3,     3],
+      missile: [1,    1,    1,    1,    1,    1,    1,    1,    1,    2,     2,     2,     2,     2,     2,     3,     3,     3,     3,     3],
+      pet:     [0,    0,    0,    0,    1,    1,    1,    1,    1,    1,     2,     2,     2,     3,     3,     3,     3,     4,     4,     4],
       aim: 1, chip: 1, mining: 1, repair: 1,
     }})},
   // Defesa (números provisórios): muito casco e muitos escudos, pouco fogo e lenta. Sem chip nem mira.
@@ -300,12 +302,12 @@ export const WEAK_XP = {grace: 3, step: .05, min: .5};
 /** quanto da experiência de um inimigo vai para a nave no nível level (1 = primeiro) */
 export const xpShare = (foe: EnemyDef, level: number) => foe.lv === undefined ? 1 : Math.max(WEAK_XP.min, Math.min(1, 1 - WEAK_XP.step * (level - foe.lv - WEAK_XP.grace)));
 export const ENEMIES: EnemyDef[] = [
-  {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 120,  r: 14, color: '#ff8844', lv: 1, aggro: false, organic: true},
-  {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 260,  r: 19, color: '#ffbb44', lv: 2, aggro: false, organic: true},
-  {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 550,  r: 20, color: '#ff4444', lv: 4, aggro: true, missile: true},
-  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', lv: 7, aggro: true, missile: true, attacks: ['line', 'homing']},
-  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', lv: 12, aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, followUp: true, attacks: ['line', 'homing']},
-  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', lv: 17, aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
+  {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 90,  r: 14, color: '#ff8844', lv: 1, aggro: false, organic: true},
+  {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 195,  r: 19, color: '#ffbb44', lv: 2, aggro: false, organic: true},
+  {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 410,  r: 20, color: '#ff4444', lv: 4, aggro: true, missile: true},
+  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 825, r: 25, color: '#ff44aa', lv: 7, aggro: true, missile: true, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 1800, r: 34, color: '#cc44ff', lv: 12, aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, followUp: true, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 3600, r: 44, color: '#8844ff', lv: 17, aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
 ];
 // Chefe: um só no mapa dele, rondando um ponto fixo; volta depois de destruído (posição e tempo ficam no mapa, em MAPS).
 // Fica fora de ENEMIES: não nasce por sorteio nem entra na conta de renda do teste de economia. É o objetivo de fim de
@@ -319,7 +321,7 @@ export const BOSS_DROP: ModKey = 'C2';
 export const PICKUP_R = 60;
 // Drone Elite: só nas Rotas Silenciosas, entre o Drone Alfa e o Raider. Fica fora de ENEMIES, como o chefe: não nasce
 // em Outer Space nem entra nas contas de balanceamento de lá. Conta como 'drone' nos objetivos de missão.
-export const DRONE_ELITE: EnemyDef = {key: 'drone', name: 'Drone Elite', hp: 600, sh: 300, dmg: 32, speed: 190, reward: 400, r: 22, color: '#ffe066', lv: 5, aggro: false, organic: true};
+export const DRONE_ELITE: EnemyDef = {key: 'drone', name: 'Drone Elite', hp: 600, sh: 300, dmg: 32, speed: 190, reward: 300, r: 22, color: '#ffe066', lv: 5, aggro: false, organic: true};
 // Drone do enxame (HAPPENINGS.swarm): um Drone Alfa que ataca quem chega perto. Nasce só no evento, fora de ENEMIES e
 // das cotas do mapa. Conta como 'drone' nos objetivos de missão.
 export const SWARM: EnemyDef = {...ENEMIES[1], name: 'Drone do Enxame', aggro: true};
@@ -327,11 +329,11 @@ export const SWARM: EnemyDef = {...ENEMIES[1], name: 'Drone do Enxame', aggro: t
 // fora de ENEMIES, como o chefe. É o degrau depois do Dreadnought Prime: um pouco menos de vida, mais dano e bem mais
 // rápido, e insiste na perseguição como os Dreadnoughts. Sem mísseis. A nave de ataque no nível 20 com tudo Mk3 leva uns 8 s em cada um e
 // aguenta uns 9 seguidos; rende uns 30% a mais por minuto que o Prime. Números provisórios, até a fase 2 ter itens.
-export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 14000, sh: 10000, dmg: 480, speed: 230, reward: 5600, r: 22, color: '#c86bff', aggro: true, leash: 2200, sight: 2000};
+export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 14000, sh: 10000, dmg: 480, speed: 230, reward: 4200, r: 22, color: '#c86bff', aggro: true, leash: 2200, sight: 2000};
 // Fúria: a nave da Poliveira. Casco em losango com asas soltas, flutuando em volta. No jogo, só no evento do setor
 // (HAPPENINGS.furia, que troca vida, dano e velocidade); os números daqui são provisórios, de chefe, para quando for lutável.
-export const FURIA: EnemyDef = {key: 'furia', name: 'Fúria', hp: 120000, sh: 40000, dmg: 500, speed: 60, reward: 60000, r: 140, color: '#ff4d6d', aggro: true, range: 750, missile: true, attacks: ['line', 'cone', 'homing'], enrage: true};
-export const BOSS: EnemyDef = {key: 'boss', name: 'Leviatã', hp: 131000, sh: 29000, dmg: 560, speed: 45, reward: 64000, r: 120, color: '#7dff6a', aggro: true, organic: true, range: 700, missile: true, attacks: ['line', 'cone', 'homing', 'burst'], enrage: true, volley: true};
+export const FURIA: EnemyDef = {key: 'furia', name: 'Fúria', hp: 120000, sh: 40000, dmg: 500, speed: 60, reward: 45000, r: 140, color: '#ff4d6d', aggro: true, range: 750, missile: true, attacks: ['line', 'cone', 'homing'], enrage: true};
+export const BOSS: EnemyDef = {key: 'boss', name: 'Leviatã', hp: 131000, sh: 29000, dmg: 560, speed: 45, reward: 48000, r: 120, color: '#7dff6a', aggro: true, organic: true, range: 700, missile: true, attacks: ['line', 'cone', 'homing', 'burst'], enrage: true, volley: true};
 
 // ---------- mineração ----------
 // Asteroides espalhados pelo mapa guardam minério. Clicar num deles, com um minerador equipado e a nave a até

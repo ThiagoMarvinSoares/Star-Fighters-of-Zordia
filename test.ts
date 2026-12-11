@@ -137,13 +137,13 @@ for (const k of FLEET) assert.equal(HARD[k].length >= SHIPS[k].levels[MAX_LEVEL 
   assert(docked()?.cruiser?.mods.filter(k => k === 'S1').length === 2 && docked()?.northstar, 'e o Cruiser e a Northstar guardam os seus');
   // nível: a experiência vai só para a nave em uso; o nível novo já traz os slots e o casco
   save.mods = ['L1', 'L1', 'L1']; save.inv = ['L1']; save.xp = {};
-  assert(!equip(0), 'nível 1: três armas');
-  shipXp(SHIP_XP[1] - 1); assert.equal(shipLevel(), 0);
+  assert(!equip(0), 'níveis 1 e 2: três armas');
+  shipXp(SHIP_XP[2] - 1); assert.equal(shipLevel(), 1);
   const hp1 = stats().maxHp; shipXp(1);
-  assert(shipLevel() === 1 && stats().maxHp > hp1 && texts.at(-1)!.s.includes('nível 2'), 'subiu para o nível 2 e avisou');
-  assert(equip(0) && count4(), 'nível 2: a quarta arma');
+  assert(shipLevel() === 2 && stats().maxHp > hp1 && texts.at(-1)!.s.includes('nível 3'), 'subiu para o nível 3 e avisou');
+  assert(equip(0) && count4(), 'nível 3: a quarta arma');
   assert(!save.xp.cruiser && !save.xp.northstar, 'as outras naves não ganham nada');
-  earnXp(100); assert.equal(save.xp.astraeus, SHIP_XP[1] + 100, 'inimigo e missão dão experiência à nave');
+  earnXp(100); assert.equal(save.xp.astraeus, SHIP_XP[2] + 100, 'inimigo e missão dão experiência à nave');
   // equipar o melhor: do mais caro para o mais barato até encher os slots; o Robô Básico perde para o Mk2 (mesmo com val
   // maior), e entre P.E.T.s iguais fica o de mais experiência, com a ficha junto
   const pets0 = save.petInfo;
@@ -158,9 +158,9 @@ for (const k of FLEET) assert.equal(HARD[k].length >= SHIPS[k].levels[MAX_LEVEL 
 
 // Economia: a progressão não pode travar. Um jogador na nave de ataque, que sempre caça o inimigo mais rentável que
 // aguenta e compra a melhoria que mais aumenta a renda por crédito, entre as que consegue pagar em até 8 minutos, sempre
-// tem algo a caminho: uma dessas compras ou o próximo nível da nave (que traz slots novos). Nunca passa 8 minutos sem
+// tem algo a caminho: uma dessas compras ou o próximo nível da nave (que traz slots novos). Nunca passa 10 minutos sem
 // nenhum dos dois, e a 1ª compra é imediata. A experiência é a renda (1 por crédito). Os níveis saem em poucos minutos
-// no começo e cada vez mais devagar (sempre entre 2 e 8 minutos), e o 20 chega entre 60 e 100 minutos de jogo.
+// no começo e cada vez mais devagar (sempre entre 2 e 10 minutos), e o 20 chega entre 90 e 140 minutos de jogo.
 {
   type Kit = Record<ModType, ModKey[]> & { lv: number };
   const A = SHIPS.astraeus.levels, sum = (l: ModKey[]) => l.reduce((a, m) => a + MODS[m].val, 0);
@@ -208,9 +208,9 @@ for (const k of FLEET) assert.equal(HARD[k].length >= SHIPS[k].levels[MAX_LEVEL 
     else { bank -= buy![0]; kit = {...buy![1], lv: kit.lv}; n++; }
   }
   const gaps = lvAt.slice(1).map((t, i) => t - lvAt[i]);
-  assert(n > 30 && worst < 8, `maior espera sem compra nem nível: ${worst.toFixed(1)} min em ${n} compras`);
-  assert(lvAt.length === MAX_LEVEL && lvAt[MAX_LEVEL - 1] > 60 && lvAt[MAX_LEVEL - 1] < 100, `nível 20 aos ${lvAt.at(-1)!.toFixed(0)} min`);
-  assert(gaps.every(g => g > 2 && g < 8) && gaps[0] < 5 && gaps.at(-1)! > 1.5 * gaps[0], `minutos entre níveis: ${gaps.map(g => g.toFixed(1)).join(' ')}`);
+  assert(n > 30 && worst < 10, `maior espera sem compra nem nível: ${worst.toFixed(1)} min em ${n} compras`);
+  assert(lvAt.length === MAX_LEVEL && lvAt[MAX_LEVEL - 1] > 90 && lvAt[MAX_LEVEL - 1] < 140, `nível 20 aos ${lvAt.at(-1)!.toFixed(0)} min`);
+  assert(gaps.every(g => g > 2 && g < 10) && gaps[0] < 5 && gaps.at(-1)! > 1.5 * gaps[0], `minutos entre níveis: ${gaps.map(g => g.toFixed(1)).join(' ')}`);
   for (let i = 1; i < ENEMIES.length; i++) assert(ENEMIES[i].reward > ENEMIES[i - 1].reward * 1.5 && ENEMIES[i].reward < ENEMIES[i - 1].reward * 3, ENEMIES[i].name);
 }
 
@@ -310,7 +310,7 @@ assert(Number.isFinite(p.x) && Number.isFinite(p.hp));
 {
   const keep = {ship: save.ship, xp: {...save.xp}, mods: [...save.mods], inv: [...save.inv], petInfo: save.petInfo, docked: save.docked};
   p.x = BASE.x; p.y = BASE.y; frames(1);
-  save.ship = 'astraeus'; save.xp = {astraeus: SHIP_XP[9]}; save.mods = ['L1', 'P1', 'P1']; save.inv = ['P1', 'S1']; delete save.docked; // nível 10: 2 P.E.T.s
+  save.ship = 'astraeus'; save.xp = {astraeus: SHIP_XP[10]}; save.mods = ['L1', 'P1', 'P1']; save.inv = ['P1', 'S1']; delete save.docked; // nível 11: 2 P.E.T.s
   save.petInfo = {mods: [{xp: 100, name: 'A'}, {xp: 200, name: 'B'}], inv: [{xp: 300, name: 'C'}]};
   const xpAt = (from: 'mods' | 'inv', i: number) => petAt(from, i)!.xp;
   const all = () => [...save.mods.flatMap((k, i) => k === 'P1' ? [xpAt('mods', i)] : []), ...save.inv.flatMap((k, i) => k === 'P1' ? [xpAt('inv', i)] : [])];
@@ -1291,8 +1291,14 @@ for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {
   const e = enemies.find(o => Math.hypot(o.x + 150 - 300, o.y - 300) > PORTAL_R + 100)!; // longe do portal, para estacionar ao lado sem cair nele
   park(e, 150); p.target = e; p.firing = true; p.cd = 0; frames(1);
   assert(mine().length, 'atira em mapa sem base');
+  // morrer: perde o minério do porão e volta com 1 de casco e o escudo vazio; os créditos, o equipamento e a experiência ficam
+  const had = {credits: save.credits, mods: save.mods.join(), xp: JSON.stringify(save.xp)};
+  save.cargo.purple = 30; save.cargo.blue = 5;
   p.firing = false; p.hp = -1e6; frames(1);
-  assert.equal(world.map, HOME); assert.deepEqual([p.x, p.y, p.hp], [M.spawn.x, M.spawn.y, stats().maxHp]);
+  assert.equal(world.map, HOME); assert.deepEqual([p.x, p.y, p.hp, p.sh], [M.spawn.x, M.spawn.y, 1, 0]);
+  assert(Object.values(save.cargo).every(n => n === 0), 'o porão volta vazio');
+  assert.deepEqual({credits: save.credits, mods: save.mods.join(), xp: JSON.stringify(save.xp)}, had, 'o resto fica');
+  frames(Math.ceil(5.5 / .016)); assert.equal(p.hp, stats().maxHp, 'a base conserta o casco em uns 5 s');
   frames(1); assert.equal(enemies.filter(o => o.t !== BOSS).length, POPULATION);
   // o portal de volta, e a limpeza
   travel(T, 300 + PORTAL_R + 30, 300); p.tx = 300; for (let i = 0; i < 200 && !guard.open; i++) frames(1); go();

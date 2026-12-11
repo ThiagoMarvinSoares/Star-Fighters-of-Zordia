@@ -5,7 +5,7 @@ import type { ModelKey, ModKey } from './data.ts';
 import { save, persist, stats, cargoUsed, p, pets, levelOf, flying, petXp, earnXp, enemies, rocks, drops, strikes, shots, texts, parts, events, world, map, npcs } from './state.ts';
 import type { Body, Enemy, Pet, Player, Rock } from './state.ts';
 import type { Vec3 } from './models.ts';
-import { clamp, dist, rnd, rand } from './util.ts';
+import { clamp, dist, rnd, rand, keys } from './util.ts';
 import type { Point } from './util.ts';
 import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './models.ts';
 import { progress, arrive, FURIA_TALKS } from './missions.ts';
@@ -637,16 +637,18 @@ export function update(dt: number) {
   }
 
   // ---------- morte do jogador ----------
+  // perde todo o minério do porão e volta à base com 1 de casco e o escudo vazio (a base conserta: 20% por segundo)
   if (p.hp <= 0) {
     explode(p, st.r); shots.length = 0; strikes.length = 0;
     const SPAWN = MAPS[HOME].spawn; // renasce sempre na base do mapa inicial, esteja onde estiver
     if (world.map !== HOME) travel(HOME, SPAWN.x, SPAWN.y);
-    Object.assign(p, {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, hp: st.maxHp, sh: st.maxSh, target: null, firing: false, extra: [], launch: null, mis: [], mleft: true, mining: null, beam: false, lastHit: -99, lastShot: -99, fight: 0, fixAt: -99, fixing: false, ghost: 0, flare: false, dodge: false, dash: {t: -1, x: 0, y: 0, side: 1}});
+    for (const k of keys(save.cargo)) save.cargo[k] = 0;
+    Object.assign(p, {x: SPAWN.x, y: SPAWN.y, tx: SPAWN.x, ty: SPAWN.y, hp: 1, sh: 0, target: null, firing: false, extra: [], launch: null, mis: [], mleft: true, mining: null, beam: false, lastHit: -99, lastShot: -99, fight: 0, fixAt: -99, fixing: false, ghost: 0, flare: false, dodge: false, dash: {t: -1, x: 0, y: 0, side: 1}});
     for (const q of pets) q.hp = 0;
     p.deaths++; // input.ts usa isso para soltar o botão do mouse
     persist(); // a posição salva passa a ser a da base: recarregar a página não devolve a nave ao lugar onde morreu
     enemies.forEach(calm);
-    float(p, 'Nave destruída — reparada na base', '#fff', 3);
+    float(p, 'Nave destruída: o minério do porão se perdeu', '#fff', 3);
   }
 
   const cur = map(), cb = cur.boss; // de novo: a morte pode ter levado a nave de volta ao mapa inicial
