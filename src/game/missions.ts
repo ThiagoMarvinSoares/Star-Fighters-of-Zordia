@@ -12,7 +12,7 @@
 import type { EnemyKey, MapKey, ModKey, ModType, OreKey } from './data.ts';
 import { MAPS, HOME, FLARE } from './data.ts';
 import { MODS } from './data.ts';
-import { save, giveMod, onBought, petXp } from './state.ts';
+import { save, giveMod, onBought, earnXp } from './state.ts';
 import type { QuestStage } from './state.ts';
 
 /** Quem fala nas conversas (os retratos ficam em ui/missions.ts). Elyra, Heathcliff e os sistemas não têm rosto: falam
@@ -599,7 +599,7 @@ export function talkDone(track: Track = 'main', answer = true): { items: ModKey[
     if (m.ask && !answer && !m.ask.otherwise) { set(track, {id: m.id, stage: 'active', n: 0}); return got; }
     if (!save.paid?.includes(m.id)) { // refeita: sem entrega de minério e sem recompensa
       for (const [ore, n] of Object.entries(m.take ?? {}) as [OreKey, number][]) save.cargo[ore] -= Math.min(n, Math.floor(save.cargo[ore]));
-      if (m.reward?.credits) { save.credits += m.reward.credits; got.credits = m.reward.credits; petXp(m.reward.credits); }
+      if (m.reward?.credits) { save.credits += m.reward.credits; got.credits = m.reward.credits; earnXp(m.reward.credits); }
       for (const k of m.reward?.items ?? []) { giveMod(k); got.items.push(k); }
     }
     const next = m.next ? byId.get(m.next) : undefined;
@@ -676,7 +676,8 @@ export function questRadio() {
 export interface Prop { id: string; map: MapKey; x: number; y: number; r: number; model: string; label: string; spin: number; a: number }
 // ao lado da estação, quando ela "volta"; e de onde ela vem: entra nas Rotas Silenciosas pelo portal, sozinha
 const ELYRA = {near: {x: 7480, y: 1830}, gate: MAPS.silent.portals[0]};
-const PROPS = {
+/** objetos de cena das missões (scenery); main.ts carrega os modelos deles junto com o resto */
+export const PROPS = {
   elyra: {id: 'elyra', map: 'outer' as MapKey, r: 20, model: 'ships/scout', label: 'Nave de Elyra', spin: .4, a: 2.2},
   station: {id: 'station', map: 'silent' as MapKey, r: 95, model: 'bases/base_anel', label: 'Estação abandonada', spin: 0, a: .4},
 };

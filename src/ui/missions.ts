@@ -7,7 +7,7 @@ import { NAMES, fieldTalkNow, talkDone, questCards, questOffers, PLACES, questRa
 import type { Who, Talk, Track } from '../game/missions.ts';
 import { float, happening, timeLeft, news, calls } from '../game/sim.ts';
 import { toggleShop, shopOpen } from './hangar.ts';
-import { journalHtml, journalClick, trackFolds, missionHooks } from './journal.ts';
+import { journalHtml, journalClick, trackFolds, resetFolds, missionHooks } from './journal.ts';
 import { radio } from '../view/audio.ts';
 import { pressed, key, withKeys, onKeys } from './keys.ts';
 import { corner } from './corner.ts';
@@ -95,7 +95,7 @@ function renderBook() {
   book.innerHTML = `<div class="frame"><header><h2>Missões</h2><button class="x" data-close title="Fechar (J ou Esc)">×</button></header>${journalHtml('jr-book')}</div>`;
 }
 let bookKey = '';
-const toggleBook = (on = book.hidden) => { if (on && book.hidden) dispatchEvent(new CustomEvent('menu', {detail: 'quests'})); book.hidden = !on; if (on) { bookKey = ''; renderBook(); } };
+const toggleBook = (on = book.hidden) => { if (on && book.hidden) dispatchEvent(new CustomEvent('menu', {detail: 'quests'})); book.hidden = !on; if (on) { bookKey = ''; resetFolds(); renderBook(); } };
 addEventListener('menu', ev => { if ((ev as CustomEvent).detail !== 'quests' && !book.hidden) toggleBook(false); }); // um menu por vez
 book.addEventListener('mousedown', ev => ev.preventDefault());
 book.onclick = ev => {

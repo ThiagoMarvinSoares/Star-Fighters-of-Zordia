@@ -66,6 +66,12 @@ canvas{display:block;cursor:crosshair}
 #shop .st b{color:#fff;font-weight:600}
 #shop .bar{grid-column:2/4;height:4px;margin-top:3px;background:#ffffff14}
 #shop .bar i{display:block;height:100%;background:linear-gradient(90deg,#1a8fd0,var(--c));box-shadow:0 0 6px rgb(var(--cr)/.6)}
+/* experiência da nave até o próximo nível (painel da nave e lista da aba Naves) */
+#shop .bar.xp{height:3px;margin:4px 0 2px;max-width:220px}
+#shop .bar.xp i{background:linear-gradient(90deg,#1a6fd0,#6ef)}
+#shop .nm>div{flex:1;min-width:0}
+#shop .nm small{display:block}
+#shop .buybox .next{color:#6ef;font-style:normal}
 #shop .mid{display:flex;flex-direction:column;gap:10px}
 /* subabas do Equipamento (Nave, Drones, P.E.T.): as abas do hangar, mais baixas, ocupando a largura da coluna */
 #shop .tabs.subs{padding:0}
@@ -93,6 +99,11 @@ canvas{display:block;cursor:crosshair}
 #shop .cell.on{box-shadow:0 0 0 2px #fff,0 0 12px var(--k)}
 #shop .cell.empty{border:1px dashed rgb(var(--cr)/.45);background:repeating-linear-gradient(45deg,rgb(var(--cr)/.07) 0 4px,transparent 4px 8px)}
 #shop .cell.empty:hover{box-shadow:none}
+/* slot que só chega num nível acima: cadeado e, embaixo, o nível que libera */
+#shop .cell.locked{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid #ffffff1f;background:#00000040;color:#ffffff59;cursor:default}
+#shop .cell.locked svg{width:16px;height:16px}
+#shop .cell.locked em{position:static;font-size:9px;font-style:normal;font-weight:700;line-height:1;color:#ffffff80}
+#shop .cell.locked:hover{box-shadow:none}
 /* inventário: categorias empilhadas numa lista de altura fixa, com rolagem */
 #shop aside h4 svg{color:var(--c)}
 #shop .inv{height:380px;overflow-y:auto;margin-bottom:10px;border-bottom:1px solid var(--ln)}
@@ -131,6 +142,9 @@ canvas{display:block;cursor:crosshair}
 #shop .srow b{display:block;font-size:15px;color:#fff}
 #shop .badge{padding:3px 10px;border:1px solid #6fe3a6;color:#8ff0bc;font-size:12px}
 #shop .badge.has{border-color:rgb(var(--cr)/.5);color:var(--c)}
+/* nave ainda não liberada (ShipDef.soon): apagada, em cinza */
+#shop .srow.soon{filter:grayscale(1);opacity:.5}
+#shop .badge.off{border-color:#ffffff40;color:#ffffff80}
 #shop .buybox{min-height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;
   border:1px solid var(--ln);background:#0a1730b3;color:var(--dim);font-size:12px}
 #shop .buybox .buy{flex:none;padding:8px 16px;font-size:13px}
@@ -325,6 +339,13 @@ canvas{display:block;cursor:crosshair}
 .hudp .br{display:flex;align-items:center;gap:7px;margin-top:5px}
 .hudp .hp{--a:var(--hp);--b:#27c24a;--d:#0b2c18}
 .hudp .sh{--a:var(--sh);--b:#1e9be8;--d:#0a2238}
+/* experiência da nave até o próximo nível (só no painel do jogador): um fio discreto com o nível ao lado, para não
+   parecer mais uma barra de status como a vida e o escudo */
+.hudp .xp{--a:#ffd75e;--b:#e0a21e;--d:#ffffff12;margin-top:6px;gap:6px}
+.hudp .xp small{flex:none;font-size:9px;font-weight:700;letter-spacing:.5px;color:#c9a54a}
+.hudp .xp small b{color:#ffe08a}
+.hudp .xp .tr{height:3px;border:0;border-radius:2px}
+.hudp .xp .tr i{left:0;top:0;bottom:0;width:calc(var(--v,1)*100%);border-radius:2px;box-shadow:0 0 4px var(--b)}
 .hudp .br svg{color:var(--a)}
 .hudp .tr{position:relative;flex:1;height:16px;border:1px solid var(--b);border-radius:8px;background:var(--d);overflow:hidden}
 .hudp .tr i{position:absolute;left:2px;top:2px;bottom:2px;width:calc(var(--v,1)*(100% - 4px));border-radius:6px;

@@ -1,9 +1,9 @@
 // HUD: dois painéis iguais em HTML por cima do canvas. O do jogador (canto superior esquerdo) mostra a nave em uso,
-// créditos, estado dos lasers, vida e escudo; o do alvo (topo, ao centro) aparece quando há um inimigo travado e
+// créditos, estado dos lasers, vida, escudo e a experiência da nave até o próximo nível; o do alvo (topo, ao centro) aparece quando há um inimigo travado e
 // mostra o mesmo dele, com a recompensa. syncHud() roda a cada quadro e só mexe na página quando um valor muda.
-import { SHIPS, RANGE } from '../game/data.ts';
+import { SHIPS, RANGE, SHIP_XP, MAX_LEVEL } from '../game/data.ts';
 import type { ModelKey } from '../game/data.ts';
-import { save, stats, p } from '../game/state.ts';
+import { save, stats, p, shipLevel } from '../game/state.ts';
 import { dist } from '../game/util.ts';
 import { iconOf, onModelLoaded } from '../view/ships3d.ts';
 
@@ -21,6 +21,9 @@ interface Info {
   /** valor ao lado da moeda */
   coin: string;
   hp: number; maxHp: number; sh: number; maxSh: number;
+  /** só no painel do jogador: nível da nave (1 = primeiro) e a experiência dentro dele (from = início do nível, to =
+   *  o próximo; sem to, nível máximo) */
+  xp?: { lv: number; xp: number; from: number; to?: number };
 }
 const panels: { last: Record<string, string> }[] = [];
 function panel(id: string) {
@@ -29,11 +32,12 @@ function panel(id: string) {
   el.innerHTML = `<div class="box"><div class="pt"><img alt=""></div><div class="hi">
     <div class="r1"><div><b class="nm"></b><small class="sub"></small></div><span class="cr">${svg(COIN)}<b></b></span></div>
     <div class="br hp">${svg(HEART)}<div class="tr"><i></i><span>HP <b></b></span></div></div>
-    <div class="br sh">${svg(SHIELD)}<div class="tr"><i></i><span>ESC <b></b></span></div></div></div></div>`;
+    <div class="br sh">${svg(SHIELD)}<div class="tr"><i></i><span>ESC <b></b></span></div></div>
+    <div class="br xp"><small>NV <b></b></small><div class="tr"><i></i></div></div></div></div>`;
   document.body.append(el);
   const $ = (q: string) => el.querySelector<HTMLElement>(q)!;
   const img = el.querySelector('img')!, name = $('.nm'), sub = $('.sub'), coin = $('.cr b');
-  const hp = $('.hp .tr'), hpTxt = $('.hp b'), sh = $('.sh .tr'), shTxt = $('.sh b');
+  const hp = $('.hp .tr'), hpTxt = $('.hp b'), sh = $('.sh .tr'), shTxt = $('.sh b'), xpRow = $('.br.xp'), xp = $('.xp .tr'), xpTxt = $('.xp b');
   const last: Record<string, string> = {}; // último valor escrito em cada campo
   const changed = (k: string, v: string) => last[k] !== v && (last[k] = v, true);
   panels.push({last});
@@ -49,6 +53,13 @@ function panel(id: string) {
       // barras: --v é a fração cheia (0..1); o texto fica por cima, à direita
       if (changed('hp', `${fmt(v.hp)} / ${fmt(v.maxHp)}`)) { hpTxt.textContent = last.hp; hp.style.setProperty('--v', String(v.hp / v.maxHp)); }
       if (changed('sh', `${fmt(v.sh)} / ${fmt(v.maxSh)}`)) { shTxt.textContent = last.sh; sh.style.setProperty('--v', String(v.maxSh ? v.sh / v.maxSh : 0)); }
+      // experiência: um fio discreto, que enche dentro do nível atual; ao lado só o nível, e os números no tooltip
+      // ("1.200 / 5.000 de experiência", contando do começo do nível)
+      const x = v.xp, xt = x ? `${x.lv}|` + (x.to ? `${fmt(x.xp - x.from)} / ${fmt(x.to - x.from)} de experiência` : 'nível máximo') : '';
+      if (changed('xp', xt)) {
+        xpRow.style.display = x ? '' : 'none'; xpTxt.textContent = x ? String(x.lv) : ''; xpRow.title = xt.split('|')[1] ?? '';
+        if (x) xp.style.setProperty('--v', String(x.to ? (x.xp - x.from) / (x.to - x.from) : 1));
+      }
     },
   };
 }
@@ -60,9 +71,10 @@ onModelLoaded(() => { for (const q of panels) q.last.model = ''; }); // um model
 
 export function syncHud() {
   const st = stats(), t = p.target;
-  mine.set({model: save.ship, name: SHIPS[save.ship].name, coin: fmt(save.credits) + ' cr',
+  mine.set({model: save.ship, name: `${SHIPS[save.ship].name} · Nv ${shipLevel() + 1}`, coin: fmt(save.credits) + ' cr',
             sub: (p.auto ? 'Mira automática' : p.firing ? 'Lasers ativos' : 'Lasers desligados') + (p.fight > 0 ? ` · em combate ${Math.ceil(p.fight)}s` : ''), alert: p.auto || p.firing || p.fight > 0,
-            hp: p.hp, maxHp: st.maxHp, sh: p.sh, maxSh: st.maxSh});
+            hp: p.hp, maxHp: st.maxHp, sh: p.sh, maxSh: st.maxSh,
+            xp: {lv: shipLevel() + 1, xp: save.xp[save.ship] ?? 0, from: SHIP_XP[shipLevel()], to: shipLevel() + 1 < MAX_LEVEL ? SHIP_XP[shipLevel() + 1] : undefined}});
   const far = t ? dist(p, t) > RANGE : false;
   theirs.set(t && {model: t.t.key, name: t.t.name, coin: fmt(t.t.reward) + ' cr', // a moeda mostra a recompensa
                    sub: far ? 'Fora de alcance' : 'Ao alcance dos lasers', alert: !far,

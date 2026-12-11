@@ -1,8 +1,8 @@
 // Teste das regras do jogo, sem navegador: `npm test`. Só usa a simulação (sim.ts), nunca o desenho.
 import assert from 'node:assert/strict';
-import { ENEMY_MISSILE, BOSS_DROP, PICKUP_R, SHIPS, MODS, ORES, ENEMIES, START, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ACCURACY, MISSILE_CD, MISSILE_CHARGES, MINE_RANGE, PORTAL_R, BOSS, MAPS, HOME, DRONE_ELITE, FERRAO, FURIA, FLEET, NPCS, FURIA_PATROL, PET, PET_LEVELS, HAPPENINGS, SWARM, FLARE, DODGE } from './src/game/data.ts';
-import type { EnemyKey, MapDef, MapKey, ModKey, ShipKey } from './src/game/data.ts';
-import { npcs, parseSave, persist, world, best, drops, strikes, rocks, cargoUsed, cargoValue, sellOre, sellCargo, atBase, save, trim, stats, p, enemies, shots, parts, events, buyMod, sellMod, equip, unequip, buyShip, useShip, autoEquip, texts, pets, levelOf, petAt, petXp, renamePet, petLabel, PET_NAME } from './src/game/state.ts';
+import { ENEMY_MISSILE, BOSS_DROP, PICKUP_R, SHIPS, SHIP_XP, MAX_LEVEL, WEAK_XP, xpShare, MODS, ORES, ENEMIES, START, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ACCURACY, MISSILE_CD, MISSILE_CHARGES, MINE_RANGE, PORTAL_R, BOSS, MAPS, HOME, DRONE_ELITE, FERRAO, FURIA, FLEET, NPCS, FURIA_PATROL, PET, PET_LEVELS, HAPPENINGS, SWARM, FLARE, DODGE } from './src/game/data.ts';
+import type { EnemyKey, MapDef, MapKey, ModKey, ModType, ShipKey } from './src/game/data.ts';
+import { npcs, parseSave, persist, world, best, drops, strikes, rocks, cargoUsed, cargoValue, sellOre, sellCargo, atBase, save, trim, stats, p, enemies, shots, parts, events, buyMod, sellMod, equip, unequip, useShip, autoEquip, texts, pets, levelOf, petAt, petXp, shipXp, earnXp, shipLevel, shipLevelOf, hull, renamePet, petLabel, PET_NAME } from './src/game/state.ts';
 import type { Enemy, Strike } from './src/game/state.ts';
 import { HARD, ENGINES, SCALE, PET_GUNS, mount } from './src/game/models.ts';
 import { FURIA_TALKS } from './src/game/missions.ts';
@@ -47,8 +47,46 @@ const reset = () => {
 { const e = {hp: 100, sh: 50, lastHit: 0}; assert(!hit(e, 80) && e.sh === 0 && e.hp === 70 && hit(e, 70)); }
 
 // limites de slot por tipo e um ponto de fixação por slot de arma
-assert.deepEqual(trim(['L1', 'L1', 'L1', 'L1', 'S1', 'S1', 'E1', 'A1', 'A2', 'zz', 'toString', 7], 'scout'), ['L1', 'L1', 'L1', 'S1', 'E1', 'A1']);
-for (const k of keys(SHIPS) as ShipKey[]) assert.equal(HARD[k].length, SHIPS[k].slots.laser, k);
+assert.deepEqual(trim(['L1', 'L1', 'L1', 'L1', 'S1', 'S1', 'E1', 'A1', 'A2', 'zz', 'toString', 7], SHIPS.astraeus.levels[0].slots), ['L1', 'L1', 'L1', 'S1', 'E1', 'A1']);
+for (const k of FLEET) assert.equal(HARD[k].length >= SHIPS[k].levels[MAX_LEVEL - 1].slots.laser, true, `${k}: um ponto de fixação por slot de arma, até o último nível`);
+
+// níveis das naves: 20, com a experiência subindo; a cada nível nada diminui, e na nave de ataque cada nível destrava
+// algo (um slot, ou ao menos casco e velocidade). Só a nave de ataque leva chip e mira.
+{
+  assert(SHIP_XP.length === 20 && SHIP_XP[0] === 0 && SHIP_XP.every((x, i) => !i || x > SHIP_XP[i - 1]));
+  for (const k of FLEET) {
+    const L = SHIPS[k].levels;
+    assert.equal(L.length, MAX_LEVEL, k);
+    for (let i = 1; i < L.length; i++) {
+      const a = L[i - 1], b = L[i];
+      assert(b.hp >= a.hp && b.speed >= a.speed && b.cargo >= a.cargo && keys(a.slots).every(t => b.slots[t] >= a.slots[t]), `${k} nível ${i + 1}: nada diminui`);
+      if (k === 'astraeus') assert(keys(a.slots).some(t => b.slots[t] > a.slots[t]) || (b.hp > a.hp && b.speed > a.speed), `astraeus nível ${i + 1}: destrava algo`);
+    }
+  }
+  assert(SHIPS.astraeus.levels.every(l => l.slots.chip === 1 && l.slots.aim === 1), 'um chip por vez na nave de ataque: Multialvo ou Dano');
+  for (const k of ['cruiser', 'northstar'] as const) assert(SHIPS[k].levels.every(l => !l.slots.chip && !l.slots.aim), `${k}: sem chip e sem mira`);
+  // a de defesa tem mais casco e escudo; a de mineração, mais porão e mineradores
+  const top = (k: ShipKey) => SHIPS[k].levels[MAX_LEVEL - 1];
+  assert(top('cruiser').hp > top('astraeus').hp && top('cruiser').slots.shield > top('astraeus').slots.shield, 'Cruiser: o tanque');
+  assert(top('northstar').cargo > top('cruiser').cargo && top('northstar').slots.mining > top('astraeus').slots.mining, 'Northstar: a mineradora');
+  assert(top('astraeus').slots.laser > top('cruiser').slots.laser && top('astraeus').slots.laser > top('northstar').slots.laser, 'Astraeus: o ataque');
+  assert.deepEqual([0, 1999, 2000, 1e9].map(shipLevelOf), [0, 0, 1, MAX_LEVEL - 1]);
+}
+
+// inimigo fraco para o nível da nave rende menos experiência a ela (pouco, e com piso), sem mexer nos créditos nem no P.E.T.
+{
+  const drone = ENEMIES[0], prime = ENEMIES.at(-1)!;
+  assert.deepEqual([1, 4, 5, 10, 14, 20].map(l => +xpShare(drone, l).toFixed(2)), [1, 1, .95, .7, WEAK_XP.min, WEAK_XP.min]);
+  assert.equal(xpShare(prime, 20), 1, 'o Dreadnought Prime rende tudo até o nível 20');
+  assert.equal(xpShare(BOSS, 20), 1, 'chefe nunca é fraco');
+  assert(ENEMIES.every((e, i) => e.lv !== undefined && (!i || e.lv > ENEMIES[i - 1].lv!)), 'todo inimigo comum tem nível, crescendo com a força');
+  const keep = {xp: {...save.xp}, mods: [...save.mods], petInfo: save.petInfo};
+  save.xp = {astraeus: SHIP_XP[13]}; save.mods = ['P1']; save.petInfo = {mods: [{xp: 0, name: ''}], inv: []}; // nível 14, um P.E.T.
+  earnXp(drone.reward, drone);
+  assert.deepEqual([save.xp.astraeus, save.petInfo.mods[0].xp], [SHIP_XP[13] + drone.reward * WEAK_XP.min, drone.reward], 'a nave ganha metade; o P.E.T., tudo');
+  earnXp(1000); assert.equal(save.xp.astraeus, SHIP_XP[13] + drone.reward * WEAK_XP.min + 1000, 'missão rende tudo');
+  Object.assign(save, keep); if (!keep.petInfo) delete save.petInfo;
+}
 
 // cor da chama e da aura: a do melhor módulo do tipo; sem módulo, o azul padrão
 {
@@ -62,12 +100,16 @@ for (const k of keys(SHIPS) as ShipKey[]) assert.equal(HARD[k].length, SHIPS[k].
 
 // hangar: comprar, guardar, equipar, desequipar e vender
 {
-  const keep = {credits: save.credits, ship: save.ship, owned: [...save.owned], mods: [...save.mods], inv: [...save.inv]};
-  Object.assign(save, {credits: 10000, ship: 'scout', owned: ['scout'], mods: ['L1', 'L1', 'L1', 'S1'], inv: ['L1']}); // armas cheias (3/3)
+  const docked = () => save.docked; // (lido por função: o compilador acha que o delete abaixo o deixa sempre vazio)
+  // as regras de troca, para quando as outras forem liberadas: destrava só enquanto f roda, mesmo se uma asserção falhar
+  const unlocked = (f: () => void) => { try { SHIPS.cruiser.soon = SHIPS.northstar.soon = false; f(); } finally { SHIPS.cruiser.soon = SHIPS.northstar.soon = true; } };
+  const count4 = () => save.mods.filter(k => MODS[k].type === 'laser').length === 4;
+  const keep = {credits: save.credits, ship: save.ship, xp: {...save.xp}, mods: [...save.mods], inv: [...save.inv], docked: save.docked};
+  Object.assign(save, {credits: 10000, ship: 'astraeus', xp: {}, mods: ['L1', 'L1', 'L1', 'S1'], inv: ['L1']}); delete save.docked; // nível 1: armas cheias (3/3)
   // fora da zona segura nada é permitido, e nada muda
   p.x = BASE.x + BASE.r + 50; p.y = BASE.y;
-  assert(!atBase() && !buyMod('E1') && !sellMod('inv', 0) && !unequip(0) && !equip(0) && !buyShip('corvette') && !useShip('scout'));
-  assert.deepEqual([save.credits, save.mods.length, save.inv.length, save.ship], [10000, 4, 1, 'scout']);
+  assert(!atBase() && !buyMod('E1') && !sellMod('inv', 0) && !unequip(0) && !equip(0) && !useShip('cruiser'));
+  assert.deepEqual([save.credits, save.mods.length, save.inv.length, save.ship], [10000, 4, 1, 'astraeus']);
   p.x = BASE.x; p.y = BASE.y; save.inv.length = 0; // na base
   let c = 10000 - MODS.E1.cost;
   assert(buyMod('E1') && save.mods.includes('E1') && save.credits === c);     // slot de motor livre: vai para a nave
@@ -78,68 +120,97 @@ for (const k of keys(SHIPS) as ShipKey[]) assert.equal(HARD[k].length, SHIPS[k].
   c += -MODS.L2.cost + MODS.L1.cost / 2;
   assert(sellMod('inv', 0) && !save.inv.length && save.credits === c);
   assert(sellMod('mods', 2) && stats().maxSh === 0 && !sellMod('inv', 5));
-  save.credits = 100; assert(!buyMod('L1') && !buyShip('corvette') && save.credits === 100); // sem créditos nada muda
-  // naves: comprar soma ao hangar e já passa a usar; trocar de nave manda os módulos equipados para o inventário
+  save.credits = 100; assert(!buyMod('L1') && save.credits === 100); // sem créditos nada muda
+  // naves: as três liberadas; cada uma com o seu equipamento e o seu inventário. Trocar guarda os da nave que estava em
+  // uso, e a nave nova vem com os dela (na primeira vez, com o kit inicial)
   const worn = [...save.mods];
-  save.credits = 25000; assert(!useShip('corvette'));                                         // ainda não tem
-  assert(buyShip('corvette') && save.ship === 'corvette' && save.credits === 25000 - SHIPS.corvette.cost);
-  assert(save.owned.join() === 'scout,corvette' && !save.mods.length && save.inv.join() === worn.join());
-  assert(!buyShip('corvette') && !buyShip('scout') && !useShip('corvette'));                 // já tem; já está em uso
-  assert(equip(0) && save.mods.length === 1 && useShip('scout') && (save.ship as ShipKey) === 'scout' && !save.mods.length && save.inv.length === worn.length);
+  save.inv = ['L2'];
+  assert(!useShip('astraeus'), 'já está em uso');
+  assert(!useShip('cruiser') && !useShip('northstar') && save.ship === 'astraeus', 'por enquanto só a Astraeus está liberada');
+  unlocked(() => {
+    assert(useShip('cruiser') && (save.ship as ShipKey) === 'cruiser' && save.mods.join() === START.mods.join() && !save.inv.length, 'o Cruiser vem com o kit inicial');
+  assert.deepEqual(docked()?.astraeus, {mods: worn, inv: ['L2']}, 'o equipamento da Astraeus fica guardado com ela');
+  assert(stats().maxHp === SHIPS.cruiser.levels[0].hp && p.hp === stats().maxHp, 'sai com o Cruiser inteiro');
+  save.credits = 1000; assert(buyMod('S1') && save.mods.filter(k => k === 'S1').length === 2, 'segundo slot de escudo do Cruiser');
+  assert(useShip('northstar') && useShip('astraeus') && save.mods.join() === worn.join() && save.inv.join() === 'L2', 'a Astraeus volta com o que era dela');
+  });
+  assert(docked()?.cruiser?.mods.filter(k => k === 'S1').length === 2 && docked()?.northstar, 'e o Cruiser e a Northstar guardam os seus');
+  // nível: a experiência vai só para a nave em uso; o nível novo já traz os slots e o casco
+  save.mods = ['L1', 'L1', 'L1']; save.inv = ['L1']; save.xp = {};
+  assert(!equip(0), 'nível 1: três armas');
+  shipXp(SHIP_XP[1] - 1); assert.equal(shipLevel(), 0);
+  const hp1 = stats().maxHp; shipXp(1);
+  assert(shipLevel() === 1 && stats().maxHp > hp1 && texts.at(-1)!.s.includes('nível 2'), 'subiu para o nível 2 e avisou');
+  assert(equip(0) && count4(), 'nível 2: a quarta arma');
+  assert(!save.xp.cruiser && !save.xp.northstar, 'as outras naves não ganham nada');
+  earnXp(100); assert.equal(save.xp.astraeus, SHIP_XP[1] + 100, 'inimigo e missão dão experiência à nave');
   // equipar o melhor: do mais caro para o mais barato até encher os slots; o Robô Básico perde para o Mk2 (mesmo com val
   // maior), e entre P.E.T.s iguais fica o de mais experiência, com a ficha junto
   const pets0 = save.petInfo;
-  Object.assign(save, {ship: 'corvette', mods: ['R0', 'L1'], inv: ['L3', 'P1', 'L1', 'R2', 'P1', 'L2'], petInfo: {mods: [], inv: [{xp: 5, name: 'Novo'}, {xp: 900, name: 'Veterano'}]}});
+  Object.assign(save, {ship: 'astraeus', xp: {astraeus: SHIP_XP[4]}, mods: ['R0', 'L1'], inv: ['L3', 'P1', 'L1', 'R2', 'P1', 'L2'], petInfo: {mods: [], inv: [{xp: 5, name: 'Novo'}, {xp: 900, name: 'Veterano'}]}});
   p.x = BASE.x + BASE.r + 50; assert(!autoEquip()); p.x = BASE.x;
   assert(autoEquip() && save.mods.join() === 'L3,R2,P1,L2,L1,L1' && save.inv.join() === 'P1,R0');
   assert(petAt('mods', 2)?.name === 'Veterano' && petAt('inv', 0)?.name === 'Novo', 'a ficha do P.E.T. vai junto');
   assert(!autoEquip(), 'já está no melhor: não muda nada');
   save.petInfo = pets0;
-  Object.assign(save, keep);
+  Object.assign(save, keep); if (!keep.docked) delete save.docked;
 }
 
-// Economia: a progressão não pode travar. Um jogador que sempre caça o inimigo mais rentável que aguenta e compra a
-// melhoria que mais aumenta a renda por crédito, entre as que consegue pagar em até 8 minutos, sempre tem uma dessas ao
-// alcance: nunca espera mais de 8 minutos por uma compra, e a 1ª é imediata. (Ele não fica parado juntando para um item
-// caro, como o Míssil Mk4, enquanto há melhoria mais barata disponível.)
+// Economia: a progressão não pode travar. Um jogador na nave de ataque, que sempre caça o inimigo mais rentável que
+// aguenta e compra a melhoria que mais aumenta a renda por crédito, entre as que consegue pagar em até 8 minutos, sempre
+// tem algo a caminho: uma dessas compras ou o próximo nível da nave (que traz slots novos). Nunca passa 8 minutos sem
+// nenhum dos dois, e a 1ª compra é imediata. A experiência é a renda (1 por crédito). Os níveis saem em poucos minutos
+// no começo e cada vez mais devagar (sempre entre 2 e 8 minutos), e o 20 chega entre 60 e 100 minutos de jogo.
 {
-  type Kit = { ship: ShipKey; laser: ModKey[]; shield: ModKey[]; engine: ModKey[]; aim: ModKey[]; missile: ModKey[]; mining: ModKey[]; chip: ModKey[]; repair: ModKey[]; pet: ModKey[] };
-  const ships = FLEET, sum = (l: ModKey[]) => l.reduce((a, m) => a + MODS[m].val, 0);
+  type Kit = Record<ModType, ModKey[]> & { lv: number };
+  const A = SHIPS.astraeus.levels, sum = (l: ModKey[]) => l.reduce((a, m) => a + MODS[m].val, 0);
+  let prey = ENEMIES[0]; // o inimigo caçado na última conta de income (a experiência dele depende do nível da nave)
   const income = (k: Kit) => { // créditos por minuto (o P.E.T. soma uma parte do dano dos lasers)
-    const dps = (sum(k.laser) * (1 + sum(k.pet) / 100) + sum(k.missile) / MISSILE_CD) * Math.min(1, ACCURACY + sum(k.aim) / 100), sh = sum(k.shield), hp = SHIPS[k.ship].hp, spd = SHIPS[k.ship].speed + sum(k.engine);
-    return Math.max(0, ...ENEMIES.map(e => {
+    const dps = (sum(k.laser) * (1 + sum(k.pet) / 100) + sum(k.missile) / MISSILE_CD) * Math.min(1, ACCURACY + sum(k.aim) / 100), sh = sum(k.shield), hp = A[k.lv].hp, spd = A[k.lv].speed + sum(k.engine);
+    const per = ENEMIES.map(e => {
       const fight = (e.hp + e.sh) / dps, taken = e.dmg / 1.3 * fight;
       if (taken > sh + .35 * hp) return 0; // não aguenta caçar esse em sequência
       return e.reward / (fight + 10 * 260 / spd + (sh ? 5 + taken / sh * 12 : 8)) * 60; // luta + viagem + regenerar o escudo
-    }));
+    });
+    prey = ENEMIES[per.indexOf(Math.max(...per))];
+    return Math.max(0, ...per);
   };
   const options = (k: Kit) => { // [custo líquido, kit resultante]
     const out: [number, Kit][] = [];
     for (const m of keys(MODS).filter(k => !MODS[k].drop)) { // itens de espólio não se compram
       const t = MODS[m].type, cur = k[t];
-      if (cur.length < SHIPS[k.ship].slots[t]) out.push([MODS[m].cost, {...k, [t]: [...cur, m]}]);
+      if (cur.length < A[k.lv].slots[t]) out.push([MODS[m].cost, {...k, [t]: [...cur, m]}]);
       else {
         const worst = [...cur].sort((a, b) => MODS[a].val - MODS[b].val)[0];
         if (worst && MODS[worst].val < MODS[m].val) { const l = [...cur]; l.splice(l.indexOf(worst), 1, m); out.push([MODS[m].cost - MODS[worst].cost / 2, {...k, [t]: l}]); }
       }
     }
-    const next = ships[ships.indexOf(k.ship) + 1];
-    if (next) out.push([SHIPS[next].cost, {...k, ship: next}]);
     return out;
   };
-  const byType = (t: string) => START.mods.filter(m => MODS[m].type === t);
-  let kit: Kit = {ship: START.ship, laser: byType('laser'), shield: byType('shield'), engine: byType('engine'), aim: byType('aim'), missile: byType('missile'), mining: byType('mining'), chip: byType('chip'), repair: byType('repair'), pet: byType('pet')}, bank: number = START.credits, worst = 0, n = 0;
-  for (let opts = options(kit); opts.length; opts = options(kit), n++) {
-    const inc = income(kit), ehp = (k: Kit) => SHIPS[k.ship].hp + sum(k.shield);
+  const byType = (t: ModType) => START.mods.filter(m => MODS[m].type === t);
+  let kit = {lv: 0, ...Object.fromEntries(keys(A[0].slots).map(t => [t, byType(t)]))} as Kit;
+  let bank: number = START.credits, xp = 0, time = 0, last = 0, worst = 0, n = 0;
+  const lvAt = [0]; // minuto em que chegou a cada nível
+  for (;;) {
+    const inc = income(kit), opts = options(kit), ehp = (k: Kit) => A[k.lv].hp + sum(k.shield);
     const waitFor = (cost: number) => Math.max(0, cost - bank) / inc;
     opts.sort((a, b) => (income(b[1]) - inc) / b[0] - (income(a[1]) - inc) / a[0] || (ehp(b[1]) - ehp(a[1])) / b[0] - (ehp(a[1]) - ehp(kit)) / a[0] || a[0] - b[0]);
     // a 1ª compra é a melhor entre as que os créditos iniciais já pagam (ninguém começa o jogo esperando)
-    const [cost, nextKit] = (n === 0 ? opts.find(o => waitFor(o[0]) === 0) : undefined) ?? opts.find(o => waitFor(o[0]) < 8) ?? opts[0];
-    const wait = waitFor(cost);
-    if (n === 0) assert.equal(wait, 0, 'a primeira compra tem de caber nos créditos iniciais');
-    worst = Math.max(worst, wait); bank = Math.max(0, bank - cost); kit = nextKit;
+    const buy = (n === 0 ? opts.find(o => waitFor(o[0]) === 0) : undefined) ?? opts.find(o => waitFor(o[0]) < 8) ?? opts[0];
+    income(kit); const xpRate = inc * xpShare(prey, kit.lv + 1); // experiência por minuto: a do inimigo caçado, já com a redução de fraco
+    assert(xpShare(prey, kit.lv + 1) === 1, `nível ${kit.lv + 1}: o melhor inimigo para caçar (${prey.name}) não pode contar como fraco`);
+    const toLevel = kit.lv + 1 < MAX_LEVEL ? (SHIP_XP[kit.lv + 1] - xp) / xpRate : Infinity;
+    if (!buy && toLevel === Infinity) break; // tudo no máximo
+    if (n === 0) assert(buy && waitFor(buy[0]) === 0, 'a primeira compra tem de caber nos créditos iniciais');
+    const dt = Math.min(buy ? waitFor(buy[0]) : Infinity, toLevel);
+    time += dt; bank += dt * inc; xp += dt * xpRate; worst = Math.max(worst, time - last); last = time;
+    if (dt === toLevel) { kit = {...kit, lv: kit.lv + 1}; lvAt.push(time); }
+    else { bank -= buy![0]; kit = {...buy![1], lv: kit.lv}; n++; }
   }
-  assert(n > 30 && worst < 8, `maior espera entre compras: ${worst.toFixed(1)} min em ${n} compras`);
+  const gaps = lvAt.slice(1).map((t, i) => t - lvAt[i]);
+  assert(n > 30 && worst < 8, `maior espera sem compra nem nível: ${worst.toFixed(1)} min em ${n} compras`);
+  assert(lvAt.length === MAX_LEVEL && lvAt[MAX_LEVEL - 1] > 60 && lvAt[MAX_LEVEL - 1] < 100, `nível 20 aos ${lvAt.at(-1)!.toFixed(0)} min`);
+  assert(gaps.every(g => g > 2 && g < 8) && gaps[0] < 5 && gaps.at(-1)! > 1.5 * gaps[0], `minutos entre níveis: ${gaps.map(g => g.toFixed(1)).join(' ')}`);
   for (let i = 1; i < ENEMIES.length; i++) assert(ENEMIES[i].reward > ENEMIES[i - 1].reward * 1.5 && ENEMIES[i].reward < ENEMIES[i - 1].reward * 3, ENEMIES[i].name);
 }
 
@@ -237,9 +308,9 @@ assert(Number.isFinite(p.x) && Number.isFinite(p.hp));
 }
 // a experiência acompanha cada P.E.T.: ao desequipar, equipar, trocar de nave e no progresso salvo
 {
-  const keep = {ship: save.ship, owned: [...save.owned], mods: [...save.mods], inv: [...save.inv], petInfo: save.petInfo};
+  const keep = {ship: save.ship, xp: {...save.xp}, mods: [...save.mods], inv: [...save.inv], petInfo: save.petInfo, docked: save.docked};
   p.x = BASE.x; p.y = BASE.y; frames(1);
-  save.ship = 'cruiser'; save.owned = ['scout', 'cruiser']; save.mods = ['L1', 'P1', 'P1']; save.inv = ['P1', 'S1'];
+  save.ship = 'astraeus'; save.xp = {astraeus: SHIP_XP[9]}; save.mods = ['L1', 'P1', 'P1']; save.inv = ['P1', 'S1']; delete save.docked; // nível 10: 2 P.E.T.s
   save.petInfo = {mods: [{xp: 100, name: 'A'}, {xp: 200, name: 'B'}], inv: [{xp: 300, name: 'C'}]};
   const xpAt = (from: 'mods' | 'inv', i: number) => petAt(from, i)!.xp;
   const all = () => [...save.mods.flatMap((k, i) => k === 'P1' ? [xpAt('mods', i)] : []), ...save.inv.flatMap((k, i) => k === 'P1' ? [xpAt('inv', i)] : [])];
@@ -254,16 +325,17 @@ assert(Number.isFinite(p.x) && Number.isFinite(p.hp));
   renamePet('mods', 2, '   '); assert.equal(petLabel(petAt('mods', 2)!), 'P.E.T.');
   renamePet('mods', 2, 'C');
   assert(sellMod('mods', 1)); assert.deepEqual(all(), [300, 100], 'vendido, leva a experiência embora');
-  assert(useShip('scout')); assert.deepEqual(save.inv.filter(k => k === 'P1').length, 2); assert.deepEqual(all().sort(), [100, 300]);
-  // progresso salvo numa Corvette (1 slot) com 2 P.E.T.s equipados: o que sobra vai para o inventário com a experiência dele
+  // trocar de nave: os P.E.T.s ficam guardados com a nave deles, com a ficha, e voltam com ela
+  try { SHIPS.cruiser.soon = false; assert(useShip('cruiser') && !save.petInfo && useShip('astraeus')); } finally { SHIPS.cruiser.soon = true; } assert.deepEqual(all(), [300, 100]);
+  // progresso salvo de antes das três naves, numa Corvette (vira a nave de ataque no nível 5: 1 slot) com 2 P.E.T.s equipados: o que sobra vai para o inventário com a experiência dele
   // (o nome que chega do progresso salvo passa pela mesma limpeza)
   const got = parseSave({credits: 0, ship: 'corvette', mods: ['P1', 'L1', 'P1'], inv: ['P1'],
                          petInfo: {mods: [{xp: 5, name: 'Um'}, {xp: 7, name: 'Dois\u0007'}], inv: [{xp: 9, name: 42}]}})!;
   assert.deepEqual([got.mods, got.inv, got.petInfo], [['P1', 'L1'], ['P1', 'P1'], {mods: [{xp: 5, name: 'Um'}], inv: [{xp: 9, name: ''}, {xp: 7, name: 'Dois'}]}]);
-  Object.assign(save, keep); if (!keep.petInfo) delete save.petInfo;
+  Object.assign(save, keep); if (!keep.petInfo) delete save.petInfo; if (!keep.docked) delete save.docked;
 }
-// slots de P.E.T.: o Scout não tem; da Corvette em diante, um a mais por nave
-assert.deepEqual(FLEET.map(k => SHIPS[k].slots.pet), [0, 1, 2, 3, 4, 4]);
+// slots de P.E.T. na nave de ataque: nenhum no começo, o primeiro no nível 5 e quatro no fim
+assert.deepEqual([1, 4, 5, 20].map(n => SHIPS.astraeus.levels[n - 1].slots.pet), [0, 0, 1, 4]);
 // todo P.E.T. tem os pontos de tiro do modelo dele
 for (const l of PET_LEVELS) assert(PET_GUNS[l.model]?.length, l.model);
 assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se compra o P.E.T. do nível 1');
@@ -323,13 +395,13 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   for (let i = 0; i < (MISSILE_CD + .5) / .05; i++) { park(e, 560); update(.05); }
   assert.deepEqual([p.mis[0].n, p.mis[0].t], [2, 0], 'e depois a segunda');
   // dois módulos: cada um é uma casa, com as cargas e a recarga dele; usar um não gasta o outro
-  { const ship0 = save.ship; save.ship = 'cruiser'; save.mods.push('M2'); press(1);
+  { const xp0 = save.xp.astraeus; save.xp.astraeus = SHIP_XP[7]; save.mods.push('M2'); press(1); // nível 8: dois mísseis
     assert.equal(p.mis.length, 2); assert.equal(flying()[0].mod, 'M2');
     assert.deepEqual(p.mis.map(c => c.n), [2, 1], 'só o segundo míssil gastou uma carga');
     press(1); press(1); press(0);
     assert.deepEqual(flying().map(q => q.mod), ['M2', 'M2', 'M1'], 'o segundo esgota sozinho; o primeiro segue pronto');
     press(5); assert.equal(flying().length, 3, 'casa sem míssil não lança');
-    save.mods.splice(save.mods.indexOf('M2'), 1); save.ship = ship0; shots.length = 0; wait(1); }
+    save.mods.splice(save.mods.indexOf('M2'), 1); if (xp0 === undefined) delete save.xp.astraeus; else save.xp.astraeus = xp0; shots.length = 0; wait(1); }
   save.mods.pop(); // sem a mira: em 40 lançamentos, alguns erram e alguns acertam
   let hits = 0;
   for (let n = 0; n < 40; n++) {
@@ -887,7 +959,7 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   b.hp = BOSS.hp * V.hp; b.mcd = 0;
   const salvo = watch(V.n * V.gap - .5);
   assert.deepEqual(salvo.map(s => Math.sign(s.side!)), [-1, 1, -1, 1, -1, 1].slice(0, V.n), 'seis, alternando esquerda e direita');
-  assert(salvo.every(s => s.homing && s.speed > SHIPS.astraeus.speed + 3 * MODS.E2.val), 'teleguiados mais rápidos que qualquer nave, e o rodízio esperou');
+  assert(salvo.every(s => s.homing && s.speed > Math.max(...FLEET.map(k => SHIPS[k].levels[MAX_LEVEL - 1].speed)) + 3 * MODS.E2.val), 'teleguiados mais rápidos que qualquer nave, e o rodízio esperou');
   assert(!watch(V.every - 2).some(s => s.side), 'a próxima salva demora');
   // na esquiva, o teleguiado atravessa e perde a trava
   strikes.length = 0; enemies.length = 0; p.ghost = DODGE.time;
@@ -897,21 +969,20 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   p.ghost = 0; strikes.length = 0; reset(); toHome();
 }
 
-// chefe, no papel: uma nave de tier 5 com tudo Mk3 e os P.E.T.s no nível 3 vence sozinha numa investida, com folga curta; a
-// Interceptor, igualmente equipada, não consegue de uma vez. Mexeu na vida ou no dano do chefe, nas naves, nos itens Mk3
-// ou nos níveis do P.E.T.? Esta conta diz se ainda vale.
+// chefe, no papel: a nave de ataque no nível 20 com tudo Mk3 e os P.E.T.s no nível 3 vence sozinha numa investida, com
+// folga curta; no nível 14, igualmente equipada, não consegue de uma vez. Mexeu na vida ou no dano do chefe, nos níveis
+// da nave, nos itens Mk3 ou nos níveis do P.E.T.? Esta conta diz se ainda vale.
 {
-  const duel = (ship: ShipKey, lv = 2) => { // quantas vezes o tempo que a nave aguenta cobre o tempo que ela leva para matar
-    const s = SHIPS[ship].slots, acc = Math.min(1, ACCURACY + MODS.A3.val / 100), pets = 1 + s.pet * PET_LEVELS[lv].dmg / 100;
+  const duel = (level: number, lv = 2) => { // quantas vezes o tempo que a nave aguenta cobre o tempo que ela leva para matar
+    const h = SHIPS.astraeus.levels[level - 1], s = h.slots, acc = Math.min(1, ACCURACY + MODS.A3.val / 100), pets = 1 + s.pet * PET_LEVELS[lv].dmg / 100;
     const dps = (s.laser * MODS.L3.val * pets + s.missile * MODS.M3.val / MISSILE_CD) * acc; // lasers (e os P.E.T.s) + um míssil por recarga
     const burst = s.missile * MISSILE_CHARGES * MODS.M3.val * acc;                    // as cargas que já começam prontas
-    const kill = (BOSS.hp + BOSS.sh - burst) / dps, last = (SHIPS[ship].hp + s.shield * MODS.S3.val) / (BOSS.dmg / 1.3); // 1,3 s = ciclo de tiro dos inimigos
+    const kill = (BOSS.hp + BOSS.sh - burst) / dps, last = (h.hp + s.shield * MODS.S3.val) / (BOSS.dmg / 1.3); // 1,3 s = ciclo de tiro dos inimigos
     return last / kill;
   };
-  for (const k of ['northstar', 'astraeus'] as const)
-    assert(duel(k) > 1.1 && duel(k) < 1.3, `${k} (P.E.T.s nível 3) contra o chefe tem de ter folga curta: aguenta ${duel(k).toFixed(2)}x o tempo de matar`);
-  assert(duel('northstar', 3) > duel('northstar'), 'P.E.T.s no nível 4 dão mais folga');
-  assert(duel('interceptor', 3) < 1, `a Interceptor não deveria vencer de uma vez, nem com P.E.T.s no nível 4: ${duel('interceptor', 3).toFixed(2)}x`);
+  assert(duel(20) > 1.1 && duel(20) < 1.3, `nível 20 (P.E.T.s nível 3) contra o chefe tem de ter folga curta: aguenta ${duel(20).toFixed(2)}x o tempo de matar`);
+  assert(duel(20, 3) > duel(20), 'P.E.T.s no nível 4 dão mais folga');
+  assert(duel(14, 3) < 1, `no nível 14 não deveria vencer de uma vez, nem com P.E.T.s no nível 4: ${duel(14, 3).toFixed(2)}x`);
 }
 
 // chefe: um só, rondando o ponto dele; destruído, paga a recompensa e só volta depois de BOSS_RESPAWN segundos
@@ -935,7 +1006,6 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
     save.mods.push(save.inv.pop()!);
     assert(stats().boost === 1.2 && stats().dmg === Math.round(base0.dmg * 1.2));
     save.mods.push('C2'); assert.equal(stats().boost, 1.2, 'dois chips de dano não somam');
-    assert(keys(SHIPS).every(k => SHIPS[k].slots.chip === 1), 'um chip por nave: Multialvo ou Dano, um de cada vez');
     save.mods.length = 0; save.mods.push(...mods0); }
   p.firing = false; p.target = null; p.x = p.tx = S.spawn.x; p.y = p.ty = S.spawn.y; // espera na chegada, entre os Drones Elite (passivos)
   const wait = BOSS_RESPAWN / .05;
@@ -1006,12 +1076,8 @@ assert.deepEqual(keys(MODS).filter(k => MODS[k].type === 'pet'), ['P1'], 'só se
   for (const e of fresh) assert(Math.hypot(e.x - p.x, e.y - p.y) >= CLEAR - 5, 'inimigo renasceu perto do jogador');
 }
 
-// tier 5: a Northstar e a Astraeus, à venda depois da Interceptor, pelo mesmo preço. A Astraeus é a variante de ataque:
-// mais lasers e mais velocidade, menos vida e menos porão. O Cruzador UNSA (NPC) já está no código, mas fora do jogo
-assert.deepEqual(FLEET.slice(-3), ['interceptor', 'northstar', 'astraeus']);
-assert(SHIPS.northstar.cost > SHIPS.interceptor.cost && SHIPS.northstar.hp > SHIPS.interceptor.hp, 'a Northstar vem depois da Interceptor');
-{ const n = SHIPS.northstar, c = SHIPS.astraeus;
-  assert(c.cost === n.cost && c.slots.laser > n.slots.laser && c.speed > n.speed && c.hp < n.hp && c.cargo < n.cargo, 'a Astraeus troca vida e porão por fogo e velocidade'); }
+// as três naves, na ordem do hangar: ataque, defesa, mineração. O Cruzador UNSA (NPC) já está no código, mas fora do jogo
+assert.deepEqual(FLEET, ['astraeus', 'cruiser', 'northstar']);
 assert(NPCS.unsa.r > MAPS.silent.boss!.def.r * 2, 'o Cruzador UNSA é enorme');
 // NPCs: o Cruzador UNSA anda bem devagar pela rota dele em Outer Space, longe da base; é sólido: não deixa nada passar
 // por dentro (nem a nave do jogador, nem inimigos) e nada nasce dentro dele
@@ -1304,11 +1370,11 @@ for (const k of keys(MAPS)) for (const g of MAPS[k].portals) {
 }
 // 3D: a frente do modelo segue o ângulo da nave, e o ponto de onde o tiro sai (mount) acompanha o casco desenhado
 {
-  const o = {x: 100, y: 100, a: 1}, r = 20, g = shipObject('corvette');
-  pose(g, {id: g, o, r, key: 'corvette'}); g.updateMatrixWorld(true);
+  const o = {x: 100, y: 100, a: 1}, r = 20, g = shipObject('astraeus');
+  pose(g, {id: g, o, r, key: 'astraeus'}); g.updateMatrixWorld(true);
   const a = g.getWorldPosition(new THREE.Vector3()), b = g.localToWorld(new THREE.Vector3(1, 0, 0));
   assert(Math.abs(Math.atan2(b.z - a.z, b.x - a.x) - o.a) < 1e-9);
-  for (const h of HARD.corvette) { const w = g.localToWorld(new THREE.Vector3(...h)), m = mount(o, r, h); assert(Math.abs(w.x - m.x) < 1e-9 && Math.abs(w.z - m.y) < 1e-9); }
+  for (const h of HARD.astraeus) { const w = g.localToWorld(new THREE.Vector3(...h)), m = mount(o, r, h); assert(Math.abs(w.x - m.x) < 1e-9 && Math.abs(w.z - m.y) < 1e-9); }
 }
 // míssil em voo: item da biblioteca ampliado 10x (de .2 para 2 de comprimento), na altura pedida; sem o .glb, vem vazio
 {
@@ -1368,7 +1434,8 @@ for (const dir of keys(FOLDERS)) for (const f of readdirSync(`public/models/${di
   const rich = object.children.some(n => ((n as THREE.Mesh).material as THREE.Material).type === 'MeshStandardMaterial');
   // (os NPCs, enormes na tela, podem vir com o completo quando o arquivo traz relevo: sem ele, o casco vira uma chapa lisa)
   if (f === 'furia.glb') assert(rich, 'a Fúria com o material completo (metal polido), senão o casco vira uma chapa lisa');
-  if (!Object.hasOwn(NPCS, f.replace('.glb', ''))) assert.equal(rich, dir === 'ships' && Object.hasOwn(SHIPS, f.replace('.glb', '')), `${f}: material ${rich ? 'completo' : 'fosco'} no lugar errado`);
+  // (o Scout saiu da frota, mas o modelo continua: é a nave de Elyra, nas missões)
+  if (!Object.hasOwn(NPCS, f.replace('.glb', ''))) assert.equal(rich, dir === 'ships' && (Object.hasOwn(SHIPS, f.replace('.glb', '')) || f === 'scout.glb'), `${f}: material ${rich ? 'completo' : 'fosco'} no lugar errado`);
   if (dir === 'ships' || dir === 'bases' || dir === 'pets') assert(Math.abs(Math.max(s.x, s.z) - 2) < 1e-6 && s.y < 2, f);
   else if (dir === 'asteroids') assert(Math.abs(Math.max(s.x, s.y, s.z) - 2) < 1e-6, f);
   else if (dir === 'weapons') assert(Math.abs(s.x - .46) < 1e-6 && b.max.x > -b.min.x && b.max.y > -b.min.y && s.y < s.x, f);
@@ -1421,10 +1488,22 @@ for (const dir of keys(FOLDERS)) for (const f of readdirSync(`public/models/${di
   globalThis.fetch = realFetch;
   // o progresso que volta do servidor passa pelo mesmo filtro do progresso local
   assert.equal(parseSave({credits: 5, ship: 'nave-que-nao-existe', mods: []}), null);
-  // equipado além do que a nave comporta (save de quando havia dois slots de chip): o excedente vai para o inventário
-  assert.deepEqual(parseSave({credits: 0, ship: 'scout', mods: ['L1', 'C1', 'C2', 'L1'], inv: ['S1']}), {credits: 0, ship: 'scout', mods: ['L1', 'C1', 'L1'], owned: ['scout'], inv: ['S1', 'C2'], cargo: {purple: 0, cyan: 0, blue: 0}});
+  // equipado além do que a nave comporta (save de quando havia dois slots de chip): o excedente vai para o inventário.
+  // Save de antes das três naves: a nave comprada vira a de ataque, no nível equivalente
+  assert.deepEqual(parseSave({credits: 0, ship: 'scout', mods: ['L1', 'C1', 'C2', 'L1'], inv: ['S1']}), {credits: 0, ship: 'astraeus', xp: {}, mods: ['L1', 'C1', 'L1'], inv: ['S1', 'C2'], cargo: {purple: 0, cyan: 0, blue: 0}});
   assert.deepEqual(parseSave({credits: 5, ship: 'scout', mods: ['L1', 'zz'], owned: ['scout'], inv: ['L2', 'xx'], cargo: {purple: 3, ouro: 9}}),
-                   {credits: 5, ship: 'scout', mods: ['L1'], owned: ['scout'], inv: ['L2'], cargo: {purple: 3, cyan: 0, blue: 0}});
+                   {credits: 5, ship: 'astraeus', xp: {}, mods: ['L1'], inv: ['L2'], cargo: {purple: 3, cyan: 0, blue: 0}});
+  for (const [old, lv] of [['corvette', 5], ['cruiser', 10], ['interceptor', 14], ['northstar', 20], ['astraeus', 20]] as const)
+    assert.deepEqual(parseSave({credits: 0, ship: old, mods: []})!.xp, {astraeus: SHIP_XP[lv - 1]}, old);
+  // save novo: o nível de cada nave e o equipamento das guardadas, conferidos como o da nave em uso (o cruiser não leva chip)
+  const got = parseSave({credits: 0, ship: 'northstar', xp: {astraeus: 5000, cruiser: 'x', northstar: -3}, mods: ['L1'],
+                         docked: {cruiser: {mods: ['C1', 'L1', 'zz'], inv: []}, astraeus: {mods: ['C2'], inv: ['L3']}, nave: {mods: []}}})!;
+  // (a Northstar ainda não foi liberada: o piloto volta para a Astraeus, com o equipamento dela, e o da Northstar fica guardado)
+  assert.deepEqual([got.ship, got.xp, got.mods, got.inv, got.docked], ['astraeus', {astraeus: 5000}, ['C2'], ['L3'], {cruiser: {mods: ['L1'], inv: ['C1']}, northstar: {mods: ['L1'], inv: []}}]);
+  // xp que não é objeto não quebra a leitura: save antigo vira a nave de ataque; nave nova sem xp não serve
+  assert.deepEqual(parseSave({credits: 0, ship: 'corvette', xp: null, mods: []})!.xp, {astraeus: SHIP_XP[4]});
+  assert.equal(parseSave({credits: 0, ship: 'astraeus', xp: null, mods: []})?.ship, 'astraeus', 'astraeus também é chave antiga: vira save antigo');
+  { const l = parseSave({credits: 0, ship: 'northstar', xp: {}, mods: ['L1']})!; assert.deepEqual([l.ship, l.mods, l.docked?.northstar?.mods], ['astraeus', [...START.mods], ['L1']], 'trancada e sem equipamento da Astraeus: kit inicial'); }
 }
 
 // teclas configuráveis (ui/keys.ts): padrões sem conflito, troca tira a tecla da outra ação, Esc/Enter não entram

@@ -1,18 +1,18 @@
 // Hangar e inventário (HTML por cima do canvas), em três abas. Abre em qualquer lugar (tecla B ou o botão ao lado da
 // barra de atalhos), mas fora da zona segura da base é só consulta: comprar, vender, equipar e trocar de nave ficam
 // desligados. Abas: Equipamento: a nave à esquerda, as casas de equipamento por tipo no
-// meio e o inventário (itens guardados) à direita. Naves: escolher e comprar naves. Loja: comprar módulos, por categoria.
+// meio e o inventário (itens guardados) à direita. Naves: as três naves, o nível de cada uma e trocar de nave. Loja: comprar módulos, por categoria.
 // As regras de compra, venda e equipar ficam em state.ts; aqui é só a tela.
-import { SHIPS, FLEET, MODS, ORES, ORE_STACK, LABEL, SLOT, SLOT_ONE, MODEL_DIR, ACCURACY, PET_LEVELS } from '../game/data.ts';
-import type { ModDef, ModKey, ModType, OreKey, ShipDef, ShipKey } from '../game/data.ts';
-import { save, stats, count, freeSlot, buyMod, sellMod, equip, unequip, autoEquip, buyShip, useShip, cargoUsed, cargoValue, sellOre, sellCargo, atBase, levelOf, petAt, petLabel, renamePet, PET_NAME } from '../game/state.ts';
+import { SHIPS, FLEET, SHIP_XP, MAX_LEVEL, MODS, ORES, ORE_STACK, LABEL, SLOT, SLOT_ONE, MODEL_DIR, ACCURACY, PET_LEVELS } from '../game/data.ts';
+import type { ModDef, ModKey, ModType, OreKey, ShipKey, ShipLevel } from '../game/data.ts';
+import { save, stats, count, freeSlot, buyMod, sellMod, equip, unequip, autoEquip, useShip, hull, shipLevel, cargoUsed, cargoValue, sellOre, sellCargo, atBase, levelOf, petAt, petLabel, renamePet, PET_NAME } from '../game/state.ts';
 import { keys } from '../game/util.ts';
 import { TILT } from '../view/camera.ts';
 import { createStage, iconOf, onModelLoaded } from '../view/ships3d.ts';
 import { ui } from '../view/audio.ts';
 import { accountHtml, accountAction } from './account.ts';
 import { board, journal } from '../game/missions.ts';
-import { journalHtml, journalClick, trackFolds } from './journal.ts';
+import { journalHtml, journalClick, trackFolds, resetFolds } from './journal.ts';
 import { key, onKeys } from './keys.ts';
 import { corner } from './corner.ts';
 
@@ -44,6 +44,7 @@ const I = {
   missile: 'M20 4c0 5-2 8-5 11l-6-6c3-3 6-5 11-5zM9 9l-4 1-2 3 4 1M15 15l-1 4-3 2-1-4M5 19l3-3',
   mining: 'M4 20l9-9M9 5c5-2 9 0 11 4-3-2-6-2-8-1zM11 7l5 5',
   box: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2',
 };
 // texto do jogador (nome de P.E.T.) dentro do HTML da tela
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -53,9 +54,10 @@ const ICON: Record<ModType, string> = {laser: I.laser, shield: I.shield, engine:
 // (o P.E.T. aparece com o modelo do nível dele: xp = experiência daquele P.E.T.; na loja, 0)
 const pic = (k: ModKey, xp = 0) => { const m = MODS[k], model = m.type === 'pet' ? PET_LEVELS[levelOf(xp)].model : m.model, u = model && iconOf(`${MODEL_DIR[m.type]}/${model}`, false, 256, m.bots); return u ? `<img src="${u}" alt="">` : svg(ICON[m.type]); };
 
-// teto das barras: o máximo que qualquer nave alcança com os melhores módulos
+// teto das barras: o máximo que qualquer nave liberada alcança, no último nível, com os melhores módulos (as trancadas,
+// com números provisórios, não entram: senão a nave de ataque pareceria fraca)
 const best = (t: ModType) => Math.max(...keys(MODS).filter(k => MODS[k].type === t).map(k => MODS[k].val));
-const top = (f: (s: ShipDef) => number) => Math.max(...FLEET.map(k => f(SHIPS[k])));
+const top = (f: (s: ShipLevel) => number) => Math.max(...FLEET.filter(k => !SHIPS[k].soon).map(k => f(SHIPS[k].levels[MAX_LEVEL - 1])));
 const pct = (acc: number) => Math.round(acc * 100);
 const CAP = {hp: top(s => s.hp), sh: top(s => s.slots.shield * best('shield')),
              dmg: top(s => s.slots.laser * best('laser')), speed: top(s => s.speed + s.slots.engine * best('engine')), cargo: top(s => s.cargo)};
@@ -84,20 +86,41 @@ function petText(xp: number) {
 // atributo disabled com o motivo no tooltip; why vazio = liberado
 const off = (why: string) => why ? `disabled title="${why}"` : '';
 
-// nave atual: atributos com módulos (stats()); outras: valores de fábrica
+// nave atual: atributos com módulos (stats()); outras: valores de fábrica no nível em que estão
 function bars(k: ShipKey) {
-  const s = k === save.ship ? stats() : {maxHp: SHIPS[k].hp, maxSh: 0, dmg: 0, speed: SHIPS[k].speed, acc: ACCURACY, cargo: SHIPS[k].cargo};
+  const h = hull(k), s = k === save.ship ? stats() : {maxHp: h.hp, maxSh: 0, dmg: 0, speed: h.speed, acc: ACCURACY, cargo: h.cargo};
   const rows: [string, string, number, number][] = [[I.heart, 'Vida', s.maxHp, CAP.hp], [I.shield, 'Escudo', s.maxSh, CAP.sh],
                                                     [I.laser, 'Dano', s.dmg, CAP.dmg], [I.target, 'Precisão (%)', pct(s.acc), 100], [I.speed, 'Velocidade', s.speed, CAP.speed], [I.box, 'Porão', s.cargo, CAP.cargo]];
   return rows.map(([ic, n, v, c]) => `<div class="st">${svg(ic)}<span>${n}</span><b>${v.toLocaleString('pt-BR')}</b><div class="bar"><i style="width:${Math.min(100, v / c * 100)}%"></i></div></div>`).join('');
 }
 
 const PW = 238, PH = 220; // tamanho da prévia na tela, em px CSS (igual ao do canvas no style.css)
-// painel da esquerda, igual em Equipamento e Naves: a nave grande girando, nome, slots e atributos
+// nível da nave e a experiência até o próximo: "Nível 3 · 6.200/9.000 de experiência"
+const fmtN = (n: number) => Math.floor(n).toLocaleString('pt-BR');
+function levelText(k: ShipKey) {
+  const i = shipLevel(k), xp = save.xp[k] ?? 0;
+  return `Nível ${i + 1} · ` + (i + 1 < MAX_LEVEL ? `${fmtN(xp)}/${fmtN(SHIP_XP[i + 1])} de experiência` : 'nível máximo');
+}
+// barra da experiência dentro do nível atual (cheia no nível máximo)
+function xpBar(k: ShipKey) {
+  const i = shipLevel(k), xp = save.xp[k] ?? 0, f = i + 1 < MAX_LEVEL ? (xp - SHIP_XP[i]) / (SHIP_XP[i + 1] - SHIP_XP[i]) : 1;
+  return `<div class="bar xp"><i style="width:${Math.min(100, f * 100)}%"></i></div>`;
+}
+// o que o próximo nível traz: slots novos, casco, velocidade e porão a mais
+function nextText(k: ShipKey) {
+  const i = shipLevel(k);
+  if (i + 1 >= MAX_LEVEL) return 'Nível máximo.';
+  const a = SHIPS[k].levels[i], b = SHIPS[k].levels[i + 1], n = (d: number, one: string, many: string) => `+${d} ${d === 1 ? one : many}`;
+  const got = [...keys(SLOT).filter(t => b.slots[t] > a.slots[t]).map(t => n(b.slots[t] - a.slots[t], SLOT_ONE[t], SLOT[t])),
+               ...(b.hp > a.hp ? [`+${fmtN(b.hp - a.hp)} de casco`] : []), ...(b.speed > a.speed ? [`+${b.speed - a.speed} de velocidade`] : []),
+               ...(b.cargo > a.cargo ? [`+${b.cargo - a.cargo} de porão`] : [])];
+  return `Nível ${i + 2}: ${got.join(' · ')}`;
+}
+// painel da esquerda, igual em Equipamento e Naves: a nave grande girando, nome, papel, nível, slots e atributos
 function shipPane(k: ShipKey) {
   const s = SHIPS[k], dpr = devicePixelRatio || 1;
   return `<div class="left"><canvas width="${Math.round(PW * dpr)}" height="${Math.round(PH * dpr)}"></canvas>
-    <div class="nm">${svg(I.ship)}<div><b>${s.name}</b><small>${slotText(t => s.slots[t])}</small></div></div>${bars(k)}</div>`;
+    <div class="nm">${svg(I.ship)}<div><b>${s.name} · ${s.role}</b><small>${levelText(k)}</small>${xpBar(k)}<small>${slotText(t => hull(k).slots[t])}</small></div></div>${bars(k)}</div>`;
 }
 
 // ---------- aba Equipamento ----------
@@ -106,6 +129,14 @@ const cell = (from: From, i: number, k: ModKey) => { const m = MODS[k], pet = pe
   return `<button class="cell t-${m.type}${sel?.from === from && sel.i === i ? ' on' : ''}"
   data-from="${from}" data-i="${i}" title="${pet ? esc(petLabel(pet)) : m.name} · ${effect(m, xp)}">${pic(k, xp)}</button>`; };
 const empties = (n: number) => '<span class="cell empty"></span>'.repeat(Math.max(0, n));
+// Slots que a nave ainda não tem: um por slot que os próximos níveis trazem, até o último, com um cadeado e o nível
+// que libera embaixo. Assim o jogador vê de uma vez tudo o que a nave vai ter.
+const LEVELS = () => SHIPS[save.ship].levels;
+const maxSlots = (t: ModType) => Math.max(...LEVELS().map(l => l.slots[t]));
+const locks = (t: ModType, from: number) => Array.from({length: Math.max(0, maxSlots(t) - from)}, (_, j) => {
+  const lv = LEVELS().findIndex(l => l.slots[t] > from + j) + 1;
+  return `<span class="cell locked" title="Libera no nível ${lv} da nave">${svg(I.lock)}<em>Nv ${lv}</em></span>`;
+}).join('');
 // Grupos recolhíveis (nave e inventário): clicar no título esconde ou mostra as casas. Em cada lista (a coluna dos slots
 // e o inventário, de cada subaba) só um grupo fica aberto por vez: abrir um fecha o outro. Cada lista começa com o
 // primeiro aberto; openIn guarda o que o jogador escolheu ('' = todos fechados; não é salvo: ao recarregar a página,
@@ -129,14 +160,14 @@ const subOf = (t: ModType) => keys(SUBS).find(s => SUBS[s][1].includes(t)) ?? 's
 // um grupo por tipo da subaba, com uma casa por slot da nave; os itens equipados ocupam as primeiras
 function slotGroups() {
   const st = stats();
-  const types = keys(SLOT).filter(t => SUBS[sub][1].includes(t) && (st.slots[t] || ofType('mods', t).length)); // (tipo que a nave não leva fica de fora)
+  const types = keys(SLOT).filter(t => SUBS[sub][1].includes(t) && (maxSlots(t) || ofType('mods', t).length)); // (tipo que a nave nunca leva fica de fora)
   const groups = types.map((t, n) => {
     const idx = ofType('mods', t), id = 'mods-' + t, first = n === 0;
     return `<section class="t-${t}">${head(id, t, `${idx.length}/${st.slots[t]}`, first)}${shut(id, first) ? '' :
-      `<div class="cells">${idx.map(i => cell('mods', i, save.mods[i])).join('')}${empties(st.slots[t] - idx.length)}</div>`}</section>`;
+      `<div class="cells">${idx.map(i => cell('mods', i, save.mods[i])).join('')}${empties(st.slots[t] - idx.length)}${locks(t, Math.max(st.slots[t], idx.length))}</div>`}</section>`;
   });
   const tabs = `<nav class="tabs subs">${keys(SUBS).map(s => `<button data-sub="${s}"${s === sub ? ' class="on"' : ''}>${SUBS[s][0]}</button>`).join('')}</nav>`;
-  return tabs + (groups.join('') || `<p class="none">A nave ${SHIPS[save.ship].name} não tem slots de ${SUBS[sub][0]}. ${sub === 'pet' ? 'Slots de P.E.T.: Corvette 1, Cruiser 2, Interceptor 3.' : ''}</p>`);
+  return tabs + (groups.join('') || `<p class="none">A nave ${SHIPS[save.ship].name} não tem slots de ${SUBS[sub][0]}. ${sub === 'pet' ? 'Os slots de P.E.T. chegam com o nível da nave.' : ''}</p>`);
 }
 // detalhes e ações do item selecionado; a caixa tem altura fixa, com ou sem seleção
 // minério do porão no inventário: empilhado em packs de ORE_STACK, uma casa por pack, com a quantidade no canto
@@ -195,18 +226,18 @@ const autoBtn = () => `<button class="buy auto" data-auto ${atBase() ? 'title="P
 const gearTab = () => `<div class="gear"><div>${shipPane(save.ship)}${autoBtn()}</div><div class="mid">${slotGroups()}</div>${inventory()}</div>`;
 
 // ---------- aba Naves ----------
-// mesmo desenho da aba Equipamento: a nave escolhida grande à esquerda; à direita a lista de naves, com comprar
-// (as que faltam) ou usar (as que já estão no hangar)
+// mesmo desenho da aba Equipamento: a nave escolhida grande à esquerda; à direita as três naves, cada uma com o papel e
+// o nível dela. Todas estão liberadas: trocar é só usar (na base). Cada nave tem o seu equipamento e o seu inventário.
 function shipsTab() {
-  const rows = FLEET.map(k => `<button class="srow${k === shown ? ' on' : ''}" data-ship-pick="${k}"><img class="shp" src="${iconOf(`ships/${k}`, true)}" alt="">
-    <span><b>${SHIPS[k].name}</b><small>${slotText(t => SHIPS[k].slots[t])}</small></span>
-    ${k === save.ship ? '<span class="badge">Em uso</span>' : save.owned.includes(k) ? '<span class="badge has">No hangar</span>' : `<span class="pr">${cr(SHIPS[k].cost)}</span>`}</button>`).join('');
-  const s = SHIPS[shown], note = `${s.name} · atributos de fábrica, sem módulos.<br>Ao trocar de nave, os módulos da nave em uso vão para o inventário.`;
-  const buy = shown === save.ship ? '<span>Esta é a nave em uso. Os atributos ao lado já contam os módulos equipados.</span>'
-    : save.owned.includes(shown) ? `<span>${note}</span><button class="buy" data-use="${shown}" ${off(away())}>Usar esta nave</button>`
-    : `<span>${note}</span><button class="buy" data-ship="${shown}" ${off(away() || (save.credits < s.cost ? 'Créditos insuficientes' : ''))}>Comprar · ${cr(s.cost)}</button>`;
+  const rows = FLEET.map(k => `<button class="srow${k === shown ? ' on' : ''}${SHIPS[k].soon ? ' soon' : ''}" data-ship-pick="${k}"><img class="shp" src="${iconOf(`ships/${k}`, true)}" alt="">
+    <span><b>${SHIPS[k].name}</b><small>${SHIPS[k].role} · nível ${shipLevel(k) + 1}</small>${xpBar(k)}</span>
+    ${k === save.ship ? '<span class="badge">Em uso</span>' : SHIPS[k].soon ? '<span class="badge off">Em breve</span>' : '<span class="badge has">No hangar</span>'}</button>`).join('');
+  const next = `<br><em class="next">${nextText(shown)}</em>`;
+  const use = SHIPS[shown].soon ? `<span>${SHIPS[shown].name} · ${SHIPS[shown].role}: ainda não liberada. Por enquanto, só a Astraeus voa.</span>`
+    : shown === save.ship ? `<span>Esta é a nave em uso: ganha experiência destruindo inimigos e entregando missões. Os atributos ao lado já contam os módulos equipados.${next}</span>`
+    : `<span>${SHIPS[shown].name} · atributos do nível atual, sem módulos. Cada nave guarda o seu equipamento e o seu inventário.${next}</span><button class="buy" data-use="${shown}" ${off(away())}>Usar esta nave</button>`;
   return `<div class="gear two">${shipPane(shown)}<div class="mid"><section><h4>${svg(I.ship)}Naves</h4><div class="slist">${rows}</div></section>
-    <div class="buybox">${buy}</div></div></div>`;
+    <div class="buybox">${use}</div></div></div>`;
 }
 
 // ---------- aba Loja ----------
@@ -257,7 +288,7 @@ function drawPreview() {
 // entrando no porão, créditos de um abate, a nave entrando ou saindo da base), a tela é refeita. Não durante um
 // clique: trocar o botão entre apertar e soltar faria o clique se perder.
 let sig = '', pressed = false;
-const signature = () => `${save.credits}|${save.ship}|${save.mods}|${save.inv}|${keys(ORES).map(k => Math.floor(save.cargo[k]))}|${atBase()}|${tab === 'missions' ? JSON.stringify(journal()) : board().length}`;
+const signature = () => `${save.credits}|${save.ship}|${FLEET.map(k => shipLevel(k))}|${save.mods}|${save.inv}|${keys(ORES).map(k => Math.floor(save.cargo[k]))}|${atBase()}|${tab === 'missions' ? JSON.stringify(journal()) : board().length}`;
 el.addEventListener('pointerdown', () => { pressed = true; });
 // nome de P.E.T.: grava ao apertar Enter ou sair do campo. Sem refazer a tela aqui: sair do campo clicando noutra casa
 // dispara isto no meio do clique, e trocar a tela nessa hora faria o clique se perder (o clique refaz a tela depois)
@@ -333,8 +364,7 @@ el.onclick = ev => {
   else if (d.fold) openIn.set(listOf(d.fold), b.classList.contains('shut') ? d.fold : ''); // estava fechado: abre (e fecha o outro aberto)
   else if (d.do) act(d.do);
   else if (d.shipPick) shown = d.shipPick as ShipKey;
-  else if (d.ship) { if (buyShip(d.ship as ShipKey)) ui('buy'); }
-  else if (d.use) useShip(d.use as ShipKey);
+  else if (d.use) { if (useShip(d.use as ShipKey)) { ui('buy'); sel = null; oreSel = null; asking = false; } }
   else if (d.cat) cat = d.cat as ModType;
   else if (d.item) { pick = d.item as ModKey; if (twice('item' + pick)) buy(pick); } // loja: duplo clique compra
   else if (d.buy) buy(d.buy as ModKey);
@@ -348,9 +378,12 @@ onModelLoaded(() => { if (shopOpen()) renderShop(); }); // um ícone ficou pront
 // a nave da prévia só gira enquanto o hangar está aberto
 // Um menu por vez: quem abre avisa ('menu', com o nome dele) e os outros fecham.
 addEventListener('menu', ev => { if ((ev as CustomEvent).detail !== 'shop' && shopOpen()) toggleShop(false); });
+// Abrir o hangar sempre começa do começo: a aba pedida (ou Equipamento), a subaba Nave, os grupos de casas no padrão
+// (o primeiro aberto: armas), a Loja na primeira categoria e no primeiro item, a nave em uso na aba Naves e, na aba
+// Missões, a sequência da vez. Fechar e abrir não volta onde estava.
 export const toggleShop = (on: boolean, at?: Tab) => {
-  if (at) tab = at;
-  if (on && !shopOpen()) dispatchEvent(new CustomEvent('menu', {detail: 'shop'}));
+  if (on && !shopOpen()) { tab = at ?? 'gear'; sub = 'ship'; openIn.clear(); resetFolds(); cat = 'laser'; pick = 'L1'; dispatchEvent(new CustomEvent('menu', {detail: 'shop'})); }
+  else if (at) tab = at;
   el.style.display = on ? 'block' : 'none';
   cancelAnimationFrame(raf); raf = 0;
   if (on) { sel = null; oreSel = null; shown = save.ship; renderShop(); raf = requestAnimationFrame(spin); }

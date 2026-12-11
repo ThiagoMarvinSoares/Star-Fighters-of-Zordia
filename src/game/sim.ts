@@ -2,7 +2,7 @@
 import { NPCS, RANGE, SHOT_SPEED, MISSILE_CHARGES, MISSILE_CD, MISSILE_SPEED, MISSILE_R, KEEP_MARGIN, CLEAR, LEASH, COMBAT, REPAIR_DELAY, ENEMY_MISSILE, PORTAL_R, PICKUP_R, BOSS_DROP, PET, PET_LEVELS, MINE_RANGE, ROCK_ORE, MODS, ORES, MAPS, HOME, HAPPENINGS, SWARM, FURIA, FLARE, DODGE } from './data.ts';
 import type { EnemyDef, MapDef, MapKey } from './data.ts';
 import type { ModelKey, ModKey } from './data.ts';
-import { save, persist, stats, cargoUsed, p, pets, levelOf, flying, petXp, enemies, rocks, drops, strikes, shots, texts, parts, events, world, map, npcs } from './state.ts';
+import { save, persist, stats, cargoUsed, p, pets, levelOf, flying, petXp, earnXp, enemies, rocks, drops, strikes, shots, texts, parts, events, world, map, npcs } from './state.ts';
 import type { Body, Enemy, Pet, Player, Rock } from './state.ts';
 import type { Vec3 } from './models.ts';
 import { clamp, dist, rnd, rand } from './util.ts';
@@ -587,7 +587,7 @@ export function update(dt: number) {
         bossAt[world.map] = now + boss.respawn; save.boss = {...save.boss, [world.map]: Date.now() + boss.respawn * 1000};
         drops.push({x: tg.x, y: tg.y, item: BOSS_DROP});
       }
-      save.credits += tg.t.reward; petXp(tg.t.reward); progress({kill: tg.t.key}); if (p.auto) progress({use: 'auto'}); persist();
+      save.credits += tg.t.reward; earnXp(tg.t.reward, tg.t); progress({kill: tg.t.key}); if (p.auto) progress({use: 'auto'}); persist();
       float(tg, '+' + tg.t.reward + ' cr', '#fd4', 1.5);
     }
   }

@@ -66,20 +66,29 @@ export const LEASH = 1300;
 export const CLEAR = 1400;
 
 export type ModType = 'laser' | 'shield' | 'engine' | 'aim' | 'missile' | 'mining' | 'chip' | 'repair' | 'pet';
-export type ShipKey = 'scout' | 'corvette' | 'cruiser' | 'interceptor' | 'northstar' | 'astraeus';
+/** as três naves do jogador, uma por papel: ataque, defesa e mineração */
+export type ShipKey = 'astraeus' | 'cruiser' | 'northstar';
 export type ModKey = 'L1' | 'L2' | 'L3' | 'S1' | 'S2' | 'S3' | 'E1' | 'E2' | 'A1' | 'A2' | 'A3' | 'M1' | 'M2' | 'M3' | 'M4' | 'D1' | 'D2' | 'D3' | 'C1' | 'C2' | 'R0' | 'R1' | 'R2' | 'R3' | 'P1';
 export type EnemyKey = 'drone' | 'raider' | 'dreadnought' | 'boss' | 'ferrao' | 'furia';
 /** Toda nave ou inimigo precisa de um modelo 3D e pontos de tiro com esta chave em models.ts. */
 export type ModelKey = ShipKey | EnemyKey | 'station' | 'unsa';
 
-export interface ShipDef {
-  name: string;
-  /** limite de módulos por tipo */
-  slots: Record<ModType, number>;
-  r: number; hp: number; speed: number; cost: number;
+/** a nave num nível: atributos de fábrica (sem módulos) e o limite de módulos por tipo */
+export interface ShipLevel {
+  hp: number; speed: number;
   /** porão: quanto minério a nave carrega */
   cargo: number;
-  /** ainda não está à venda: cadastrada (modelo e números), mas fora do hangar, da compra e das contas da economia */
+  slots: Record<ModType, number>;
+}
+export interface ShipDef {
+  name: string;
+  /** o papel da nave, como aparece no hangar */
+  role: string;
+  /** tamanho (raio), o mesmo em todos os níveis */
+  r: number;
+  /** levels[0] é o nível 1; a experiência para chegar a cada um está em SHIP_XP */
+  levels: ShipLevel[];
+  /** ainda não liberada: aparece no hangar, apagada, mas não dá para usar */
   soon?: boolean;
 }
 export interface ModDef {
@@ -108,6 +117,9 @@ export interface EnemyDef {
   r: number; color: string;
   /** ataca ao ver o jogador (senão só reage se for atacado) */
   aggro: boolean;
+  /** o nível da nave para o qual ele é feito: acima disso (com folga), destruí-lo rende menos experiência à nave
+   *  (WEAK_XP). Sem lv (chefes, eventos), nunca conta como fraco. */
+  lv?: number;
   /** alienígena sem motor: não solta chama */
   organic?: boolean;
   /** distância de tiro (padrão 500); também é até onde vai o risco dos mísseis dele */
@@ -131,22 +143,60 @@ export interface EnemyDef {
 
 // ---------- economia ----------
 // Ideia da progressão: sempre há algo que dá para comprar em poucos minutos. Cada item custa de 2 a 7 minutos da renda
-// de quem está naquele estágio, e cada degrau de inimigo paga cerca de 2x o anterior. Mk1 é da era do Scout, Mk2 da
-// Corvette, Mk3 do Cruiser. Ao mexer nos números, confira a espera entre compras (o teste mede a maior delas).
-export const START = {credits: 300, ship: 'scout', mods: ['L1', 'L1', 'S1', 'R0']} as const; // sobra um slot de arma: a 1ª compra é imediata
+// de quem está naquele estágio, e cada degrau de inimigo paga cerca de 2x o anterior. Mk1 é dos primeiros níveis da
+// nave de ataque, Mk2 do 5 ao 9, Mk3 do 10 em diante. Ao mexer nos números, confira a espera entre compras e níveis
+// (o teste mede a maior delas).
+export const START = {credits: 300, ship: 'astraeus', mods: ['L1', 'L1', 'S1', 'R0']} as const; // sobra um slot de arma: a 1ª compra é imediata
+
+// ---------- naves e níveis ----------
+// Três naves (por enquanto só a de ataque liberada: as outras têm soon), cada uma com o seu nível, a sua experiência e o seu equipamento (módulos
+// equipados e inventário separados). Ninguém compra nave nova: a nave em uso ganha experiência destruindo inimigos e
+// entregando missões (1 de experiência por crédito ganho; os bônus de evento, como escapar da Fúria, só contam
+// para o P.E.T.) e, a cada nível, ganha casco, velocidade e
+// slots. Os créditos ficam todos para os módulos.
+// Só a nave de ataque leva chip (Multialvo e o Chip de Dano do Leviatã) e computador de mira.
+/** experiência total para chegar a cada nível (SHIP_XP[0] = nível 1), a mesma escala para as três naves. Ritmo medido
+ *  no modelo de economia do teste: os primeiros níveis em poucos minutos, o 20 por volta de 80 minutos de caça (o teste mede). */
+export const SHIP_XP = [0, 2000, 5000, 10000, 17000, 26000, 38000, 53000, 72000, 95000,
+                        123000, 156000, 195000, 240000, 292000, 352000, 420000, 497000, 584000, 680000];
+type Per = number | number[]; // um valor por nível, ou um só para todos
+const at = (v: Per, i: number) => typeof v === 'number' ? v : v[i];
+/** de a até b em SHIP_XP.length níveis, em linha reta (arredondado) */
+const ramp = (a: number, b: number) => SHIP_XP.map((_, i) => Math.round(a + (b - a) * i / (SHIP_XP.length - 1)));
+/** monta a tabela de níveis a partir de uma lista por atributo */
+function levels(t: { hp: Per; speed: Per; cargo: Per; slots: Record<ModType, Per> }): ShipLevel[] {
+  return SHIP_XP.map((_, i) => ({hp: at(t.hp, i), speed: at(t.speed, i), cargo: at(t.cargo, i),
+                                 slots: Object.fromEntries(Object.entries(t.slots).map(([k, v]) => [k, at(v, i)])) as Record<ModType, number>}));
+}
 export const SHIPS: Record<ShipKey, ShipDef> = {
-  scout:    {name: 'Scout',    slots: {laser: 3,  shield: 1, engine: 1, aim: 1, missile: 1, mining: 1, chip: 1, repair: 1, pet: 0}, r: 18, hp: 1200,  speed: 260, cost: 0, cargo: 60},
-  corvette: {name: 'Corvette', slots: {laser: 6,  shield: 2, engine: 2, aim: 1, missile: 1, mining: 1, chip: 1, repair: 1, pet: 1}, r: 22, hp: 4000,  speed: 240, cost: 9000, cargo: 150},
-  cruiser:  {name: 'Cruiser',  slots: {laser: 10, shield: 3, engine: 3, aim: 1, missile: 2, mining: 1, chip: 1, repair: 1, pet: 2}, r: 28, hp: 11000, speed: 210, cost: 30000, cargo: 400},
-  // tier 4: a vida do Cruiser, bem mais rápida, com um escudo e um míssil a mais que ele
-  interceptor: {name: 'Interceptor', slots: {laser: 10, shield: 4, engine: 3, aim: 1, missile: 3, mining: 1, chip: 1, repair: 1, pet: 3}, r: 26, hp: 11000, speed: 300, cost: 60000, cargo: 250},
-  // tier 5, em duas versões pelo mesmo preço (números provisórios, acima da Interceptor). A Northstar é a equilibrada;
-  // a Astraeus, a variante de ataque: dois lasers e 40 de velocidade a mais, com menos vida e pouco mais da metade do porão.
-  northstar: {name: 'Northstar', slots: {laser: 12, shield: 5, engine: 3, aim: 1, missile: 3, mining: 1, chip: 1, repair: 1, pet: 4}, r: 30, hp: 18000, speed: 290, cost: 95000, cargo: 300},
-  astraeus: {name: 'Astraeus', slots: {laser: 14, shield: 5, engine: 3, aim: 1, missile: 3, mining: 1, chip: 1, repair: 1, pet: 4}, r: 30, hp: 14000, speed: 330, cost: 95000, cargo: 180},
+  // Ataque: o jogo todo é balanceado em volta dela. Nível 1 = o antigo Scout; 5 = Corvette; 10 = Cruiser; 14 =
+  // Interceptor; 20 = a antiga Astraeus de tier 5 (é contra ela que o Leviatã está calibrado). Cada nível destrava algo.
+  //          nível:  1     2     3     4     5     6     7     8     9     10     11     12     13     14     15     16     17     18     19     20
+  astraeus: {name: 'Astraeus', role: 'Ataque', r: 30, levels: levels({
+    hp:      [1200, 1700, 2300, 3000, 4000, 5000, 6200, 7500, 9000, 11000, 11300, 11600, 11900, 12200, 12500, 12800, 13100, 13400, 13700, 14000],
+    speed:   [260,  263,  266,  269,  272,  275,  278,  281,  284,  287,   290,   293,   296,   300,   305,   310,   315,   320,   325,   330],
+    cargo:   ramp(60, 180),
+    slots: {
+      laser:   [3,    4,    5,    5,    6,    7,    7,    8,    9,    10,    10,    10,    10,    11,    11,    12,    12,    13,    13,    14],
+      shield:  [1,    1,    1,    2,    2,    2,    3,    3,    3,    3,     4,     4,     4,     4,     5,     5,     5,     5,     5,     5],
+      engine:  [1,    1,    1,    1,    2,    2,    2,    2,    2,    3,     3,     3,     3,     3,     3,     3,     3,     3,     3,     3],
+      missile: [1,    1,    1,    1,    1,    1,    1,    2,    2,    2,     2,     3,     3,     3,     3,     3,     3,     3,     3,     3],
+      pet:     [0,    0,    0,    0,    1,    1,    1,    1,    2,    2,     2,     2,     3,     3,     3,     3,     4,     4,     4,     4],
+      aim: 1, chip: 1, mining: 1, repair: 1,
+    }})},
+  // Defesa (números provisórios): muito casco e muitos escudos, pouco fogo e lenta. Sem chip nem mira.
+  cruiser: {name: 'Cruiser', role: 'Defesa', r: 28, soon: true, levels: levels({
+    hp: ramp(2000, 30000), speed: ramp(220, 240), cargo: ramp(120, 400),
+    slots: {laser: ramp(2, 8), shield: ramp(2, 8), engine: ramp(1, 3), missile: ramp(1, 2), pet: ramp(0, 2), aim: 0, chip: 0, mining: 1, repair: 1}})},
+  // Mineração (números provisórios): porão grande e mais mineradores; luta pouco. Sem chip nem mira.
+  northstar: {name: 'Northstar', role: 'Mineração', r: 30, soon: true, levels: levels({
+    hp: ramp(1500, 12000), speed: ramp(250, 300), cargo: ramp(200, 1200),
+    slots: {laser: ramp(2, 6), shield: ramp(1, 4), engine: ramp(1, 3), missile: 1, pet: ramp(0, 1), aim: 0, chip: 0, mining: ramp(1, 3), repair: 1}})},
 };
-/** as naves à venda, na ordem da progressão (sem as que ainda não chegaram: ShipDef.soon) */
-export const FLEET = (Object.keys(SHIPS) as ShipKey[]).filter(k => !SHIPS[k].soon);
+/** as naves no hangar, na ordem: ataque, defesa, mineração */
+export const FLEET = Object.keys(SHIPS) as ShipKey[];
+/** o nível mais alto */
+export const MAX_LEVEL = SHIP_XP.length;
 // NPCs: naves que existem na história e no cenário, mas não lutam nem se compram; o mapa diz onde cada uma fica
 // (MapDef.npcs). São sólidas: nada voa através delas. O casco é uma cápsula ao longo da proa, com a largura w em fração
 // do comprimento, cobrindo o trecho span do modelo (-1 = popa, 1 = proa; ver solid() em sim.ts). Ficam um pouco abaixo
@@ -194,16 +244,16 @@ export const MODS: Record<ModKey, ModDef> = {
   // hora, pela barra de atalhos). Sem ele, o casco só se recupera na base (20% por segundo). Mk1 a Mk3: val = % do casco
   // por segundo, então o tempo para encher é o mesmo em qualquer nave (60, 45 e 33 s; mesma escala dos robôs do
   // DarkOrbit, num ritmo mais rápido). O Básico vem com toda nave nova e não se vende: conserta uma vida fixa por
-  // segundo (flat), o que enche o Scout em 80 s mas fica lento nas naves maiores (Cruiser: 12 min).
-  // Preço pela regra da economia: Mk1 da era do Scout, Mk2 da Corvette, Mk3 do Cruiser.
+  // segundo (flat), o que enche a nave de ataque no nível 1 em 80 s, mas fica lento com o casco maior
+  // (nível 10: 12 min). Preço pela regra da economia: Mk1 dos primeiros níveis, Mk2 do 5 ao 9, Mk3 do 10 em diante.
   R0: {name: 'Robô de Reparo Básico', type: 'repair', val: 15, cost: 0, model: 'drone', flat: true, drop: true, effect: '+15 de casco por segundo'},
   R1: {name: 'Robô de Reparo Mk1', type: 'repair', val: 100 / 60, cost: 1500, model: 'drone', effect: 'Casco cheio em 60 s'},
   R2: {name: 'Robô de Reparo Mk2', type: 'repair', val: 100 / 45, cost: 6000, model: 'drone', bots: 2, effect: 'Casco cheio em 45 s'},
   R3: {name: 'Robô de Reparo Mk3', type: 'repair', val: 100 / 33, cost: 18000, model: 'drone', bots: 3, effect: 'Casco cheio em 33 s'},
   C2: {name: 'Chip de Dano', type: 'chip', val: 20, cost: 10000, model: 'chip2', chip: 'damage', effect: '+20% de dano (lasers e mísseis)', drop: true},
   // P.E.T.: um drone de combate que voa atrás da nave e atira junto com ela, no mesmo alvo e na mesma cadência dos
-  // lasers; erra como eles. Cada P.E.T. equipado voa e atira por conta própria. Slots: o Scout não tem; da Corvette em
-  // diante, um a mais por nave. Só existe este, que começa no nível 1 e sobe sozinho (PET_LEVELS); val = dano do nível 1.
+  // lasers; erra como eles. Cada P.E.T. equipado voa e atira por conta própria. Slots: chegam com o nível da nave
+  // (na de ataque, o primeiro no nível 5 e quatro no fim). Só existe este, que começa no nível 1 e sobe sozinho (PET_LEVELS); val = dano do nível 1.
   P1: {name: 'P.E.T.', type: 'pet', val: 8, cost: 2000, model: 'pet1', effect: 'Atira junto com a nave; sobe de nível destruindo inimigos e cumprindo missões'},
 };
 /** P.E.T.s em voo: acima da nave, em formação. r = tamanho (como o r das naves), h = altura acima da nave, turn = quão
@@ -218,8 +268,8 @@ export const PET = {r: 10, gap: 40, h: 40, turn: 8,
  *  recompensa dele, e cada missão entregue, o pagamento dela. O nível vale para todos os P.E.T.s do jogador.
  *  xp = experiência total para chegar ao nível; dmg = % do dano da nave (a soma dos lasers, já com o chip de dano) em
  *  cada salva de cada P.E.T.; model = public/models/pets/<model>.glb. Ritmo (medido no modelo de economia do teste, com
- *  o primeiro P.E.T. comprado na Corvette): nível 2 antes do Cruiser, nível 3 por volta da Interceptor, e o nível 4 é a
- *  meta do fim do jogo (cerca de 30 min de caça com a renda do tier 5). Com 4 P.E.T.s no nível 4, a nave ganha +80% de
+ *  o primeiro P.E.T. comprado no nível 5 da nave de ataque): nível 2 antes do 10 da nave, nível 3 por volta do 14, e o
+ *  nível 4 é a meta do fim do jogo (cerca de 30 min de caça com a renda do nível 20). Com 4 P.E.T.s no nível 4, a nave ganha +80% de
  *  dano: eles pesam, mas não dobram a nave. */
 export const PET_LEVELS = [
   {xp: 0,      dmg: 8,  model: 'pet1'},
@@ -242,34 +292,40 @@ export const SLOT_ONE: Record<ModType, string> = {laser: 'arma', shield: 'escudo
 // Mísseis pelo nível: o Raider só lança o reto; o Raider Elite e o Dreadnought alternam reto e teleguiado (o que o flare
 // desvia); o Dreadnought Prime soma o leque. Do Dreadnought para cima, cada ataque vem em rajada de dois (followUp).
 // O dano de cada míssil é o do inimigo vezes ENEMY_MISSILE.mult.
+/** Inimigo fraco para a nave rende menos experiência a ela (não mexe nos créditos nem na experiência do P.E.T.), para
+ *  não compensar ficar caçando perto da base com a nave já forte. Até grace níveis acima do lv do inimigo, rende tudo;
+ *  cada nível além disso tira step, até sobrar min. Ex.: Drone (lv 1) com a nave no nível 10: 6 níveis além da folga,
+ *  70%; do nível 14 em diante, 50%. */
+export const WEAK_XP = {grace: 3, step: .05, min: .5};
+/** quanto da experiência de um inimigo vai para a nave no nível level (1 = primeiro) */
+export const xpShare = (foe: EnemyDef, level: number) => foe.lv === undefined ? 1 : Math.max(WEAK_XP.min, Math.min(1, 1 - WEAK_XP.step * (level - foe.lv - WEAK_XP.grace)));
 export const ENEMIES: EnemyDef[] = [
-  {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 120,  r: 14, color: '#ff8844', aggro: false, organic: true},
-  {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 260,  r: 19, color: '#ffbb44', aggro: false, organic: true},
-  {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 550,  r: 20, color: '#ff4444', aggro: true, missile: true},
-  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', aggro: true, missile: true, attacks: ['line', 'homing']},
-  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, followUp: true, attacks: ['line', 'homing']},
-  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
+  {key: 'drone',       name: 'Drone',             hp: 150,   sh: 75,    dmg: 12,  speed: 170, reward: 120,  r: 14, color: '#ff8844', lv: 1, aggro: false, organic: true},
+  {key: 'drone',       name: 'Drone Alfa',        hp: 350,   sh: 175,   dmg: 22,  speed: 180, reward: 260,  r: 19, color: '#ffbb44', lv: 2, aggro: false, organic: true},
+  {key: 'raider',      name: 'Raider',            hp: 750,   sh: 450,   dmg: 45,  speed: 200, reward: 550,  r: 20, color: '#ff4444', lv: 4, aggro: true, missile: true},
+  {key: 'raider',      name: 'Raider Elite',      hp: 1600,  sh: 1000,  dmg: 85,  speed: 210, reward: 1100, r: 25, color: '#ff44aa', lv: 7, aggro: true, missile: true, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought',       hp: 7500,  sh: 5000,  dmg: 160, speed: 120, reward: 2400, r: 34, color: '#cc44ff', lv: 12, aggro: true, missile: true, range: 650, leash: 2200, sight: 2000, followUp: true, attacks: ['line', 'homing']},
+  {key: 'dreadnought', name: 'Dreadnought Prime', hp: 16000, sh: 11000, dmg: 450, speed: 110, reward: 4800, r: 44, color: '#8844ff', lv: 17, aggro: true, missile: true, followUp: true, range: 700, leash: 2600, sight: 2300, attacks: ['line', 'homing', 'cone']},
 ];
 // Chefe: um só no mapa dele, rondando um ponto fixo; volta depois de destruído (posição e tempo ficam no mapa, em MAPS).
 // Fica fora de ENEMIES: não nasce por sorteio nem entra na conta de renda do teste de economia. É o objetivo de fim de
 // jogo: enorme, lento e com muita vida. Alcança mais longe que os lasers do jogador (RANGE), então não dá para vencê-lo
-// só mantendo distância. Está calibrado para ser uma luta apertada no fim do jogo: uma nave de tier 5 com tudo Mk3 e os
-// P.E.T.s no nível 3 vence sozinha numa investida só, com uns 20% de folga (a Astraeus, mais frágil, um pouco menos);
-// com os P.E.T.s no nível 4 sobra mais. A Interceptor, igualmente equipada, não consegue de uma vez (o teste confere as
-// contas).
+// só mantendo distância. Está calibrado para ser uma luta apertada no fim do jogo: a nave de ataque no nível 20 com tudo
+// Mk3 e os P.E.T.s no nível 3 vence sozinha numa investida só, com uma folga curta; com os P.E.T.s no nível 4 sobra
+// mais. No nível 14, igualmente equipada, não consegue de uma vez (o teste confere as contas).
 /** o que o chefe solta ao ser destruído: um cubo laranja no lugar onde ele caiu, com este item dentro */
 export const BOSS_DROP: ModKey = 'C2';
 /** distância para recolher um espólio: é só passar por cima */
 export const PICKUP_R = 60;
 // Drone Elite: só nas Rotas Silenciosas, entre o Drone Alfa e o Raider. Fica fora de ENEMIES, como o chefe: não nasce
 // em Outer Space nem entra nas contas de balanceamento de lá. Conta como 'drone' nos objetivos de missão.
-export const DRONE_ELITE: EnemyDef = {key: 'drone', name: 'Drone Elite', hp: 600, sh: 300, dmg: 32, speed: 190, reward: 400, r: 22, color: '#ffe066', aggro: false, organic: true};
+export const DRONE_ELITE: EnemyDef = {key: 'drone', name: 'Drone Elite', hp: 600, sh: 300, dmg: 32, speed: 190, reward: 400, r: 22, color: '#ffe066', lv: 5, aggro: false, organic: true};
 // Drone do enxame (HAPPENINGS.swarm): um Drone Alfa que ataca quem chega perto. Nasce só no evento, fora de ENEMIES e
 // das cotas do mapa. Conta como 'drone' nos objetivos de missão.
 export const SWARM: EnemyDef = {...ENEMIES[1], name: 'Drone do Enxame', aggro: true};
 // Ferrão: o lacaio básico da Poliveira. Nave fina e comprida, de casco escuro. Só no setor dela (MAPS.poliveira); fica
 // fora de ENEMIES, como o chefe. É o degrau depois do Dreadnought Prime: um pouco menos de vida, mais dano e bem mais
-// rápido, e insiste na perseguição como os Dreadnoughts. Sem mísseis. Uma tier 5 com tudo Mk3 leva uns 8 s em cada um e
+// rápido, e insiste na perseguição como os Dreadnoughts. Sem mísseis. A nave de ataque no nível 20 com tudo Mk3 leva uns 8 s em cada um e
 // aguenta uns 9 seguidos; rende uns 30% a mais por minuto que o Prime. Números provisórios, até a fase 2 ter itens.
 export const FERRAO: EnemyDef = {key: 'ferrao', name: 'Ferrão', hp: 14000, sh: 10000, dmg: 480, speed: 230, reward: 5600, r: 22, color: '#c86bff', aggro: true, leash: 2200, sight: 2000};
 // Fúria: a nave da Poliveira. Casco em losango com asas soltas, flutuando em volta. No jogo, só no evento do setor
@@ -395,7 +451,7 @@ export const HAPPENINGS = {
   /** segundos até o primeiro (depois de abrir o jogo) e entre o fim de um e o começo do próximo */
   first: [90, 150], every: [240, 360],
   /** Enxame: Drones do Enxame juntos, na faixa dos Drones. Destruir todos antes do fim paga o bônus; os que sobram vão
-   *  embora. ponytail: Drones Alfa, fáceis para quem já tem Cruiser; escalar pela nave do piloto se ficar sem graça. */
+   *  embora. ponytail: Drones Alfa, fáceis para a nave de ataque do nível 10 em diante; escalar pela nave do piloto se ficar sem graça. */
   swarm: {map: 'outer' as MapKey, last: 150, count: 8, spread: 160, from: 1600, to: 2600, bonus: 2000},
   /** Asteroide raro: Safira em Outer Space, maior e mais cheio que os comuns, longe da base. Só é sorteado para quem tem
    *  um minerador que a tira (Mk3, equipado ou no inventário). Some no fim; o que já foi para o porão fica. */

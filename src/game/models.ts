@@ -17,10 +17,7 @@ export function mount(o: Point & { a: number }, r: number, h: Vec3): Point {
 // Bocais dos motores, em coordenadas do modelo [x, y, z]: de onde sai a chama. Medidos nos .glb com tools/shade-glb.ts
 // (vistas de cima e por trás). Alienígenas orgânicos e a estação não têm motor.
 export const ENGINES: Record<ModelKey, Vec3[]> = {
-  scout: [[-.88, .06, 0], [-.72, .03, .26], [-.72, .03, -.26]], // bocal grande no centro e dois menores ao lado
-  corvette: [[-1, -.08, 0], [-.88, 0, .6], [-.88, 0, -.6]],     // motor central e os dois casulos das asas
   cruiser: [[-.9, .03, 0], [-.92, 0, .49], [-.92, 0, -.49]],    // bloco central e os dois blocos laterais
-  interceptor: [[-.97, -.1, .26], [-.97, -.1, -.26]],           // as duas fuselagens grandes
   raider: [[-.98, -.05, 0]],                                    // feixe de bocais no centro da traseira
   dreadnought: [[-.63, .09, .65], [-.63, .09, -.65], [-.57, -.05, .19], [-.57, -.05, -.19]], // os quatro motores
   ferrao: [[-.97, 0, 0]], // bocal na ponta da cauda fina
@@ -35,10 +32,7 @@ export const ENGINES: Record<ModelKey, Vec3[]> = {
 // Pares [x, z, y] espelhados nos dois lados; um ponto por slot de arma: o laser i dispara do ponto i.
 const pairs = (l: [x: number, z: number, y?: number][]) => l.flatMap(([x, z, y = 0]): Vec3[] => [[x, y, z], [x, y, -z]]);
 export const HARD: Record<ModelKey, Vec3[]> = {
-  scout: [...pairs([[-.3, .95, 0]]), [-.2, .2, 0]], // extremos das asas + um no dorso da fuselagem (posições para o scout.glb)
-  corvette: pairs([[-.2, .52, .14], [.35, .17, .15], [-.6, .8, .03]]),
   cruiser: pairs([[-.35, .47, .1], [-.7, .47, .1], [.1, .28, .1], [.5, .28, .1], [.85, .15, .08]]), // blocos laterais de trás e ao longo do casco (posições para o cruiser.glb)
-  interceptor: pairs([[-.3, .6, .03], [-.5, .85, .03], [0, .35, .04], [.3, .12, .06], [-.6, .35, .04]]), // ao longo das asas (posições para o interceptor.glb)
   raider: pairs([[.9, .28]]), // pontas das duas hastes da frente (posições para o raider.glb)
   drone: [[.5, .1, 0]], // frente da cúpula (posição para o drone.glb)
   dreadnought: pairs([[.55, .8], [.6, .3]]), // ao longo da frente larga do casco (posições para o dreadnought.glb)

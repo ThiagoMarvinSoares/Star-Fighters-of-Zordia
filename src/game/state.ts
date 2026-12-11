@@ -1,6 +1,6 @@
 // Estado do jogo: o que muda durante a partida. A simulação escreve aqui, o desenho só lê.
-import { START, SHIPS, MODS, ORES, ACCURACY, MAPS, HOME, PET_LEVELS, FLARE } from './data.ts';
-import type { EnemyDef, MapDef, MapKey, ModKey, ModType, OreKey, ShipKey, NpcKey } from './data.ts';
+import { START, SHIPS, FLEET, SHIP_XP, xpShare, MODS, ORES, ACCURACY, MAPS, HOME, PET_LEVELS, FLARE } from './data.ts';
+import type { EnemyDef, MapDef, MapKey, ModKey, ModType, OreKey, ShipKey, ShipLevel, NpcKey } from './data.ts';
 import type { Vec3 } from './models.ts';
 import type { Point } from './util.ts';
 
@@ -9,14 +9,16 @@ import type { Point } from './util.ts';
 export type QuestStage = 'offer' | 'active' | 'ready' | 'done';
 export interface Save {
   credits: number;
-  /** nave em uso */
+  /** nave em uso (as três estão sempre liberadas) */
   ship: ShipKey;
-  /** naves que o jogador tem no hangar (a em uso está entre elas) */
-  owned: ShipKey[];
-  /** módulos equipados na nave */
+  /** experiência de cada nave (data.ts, SHIP_XP); quem não aparece está no nível 1 */
+  xp: Partial<Record<ShipKey, number>>;
+  /** módulos equipados na nave em uso */
   mods: ModKey[];
-  /** módulos comprados e guardados no inventário */
+  /** módulos comprados e guardados no inventário da nave em uso */
   inv: ModKey[];
+  /** o equipamento das naves que não estão em uso (cada nave tem o seu); a que nunca foi usada não aparece */
+  docked?: Partial<Record<ShipKey, Bay>>;
   /** minério no porão, por tipo (pode ter fração: o feixe extrai aos poucos) */
   cargo: Record<OreKey, number>;
   /** onde a nave estava, e com quanta vida e escudo, no último salvamento: ao voltar ao jogo ela reaparece ali, do
@@ -41,6 +43,8 @@ export interface Save {
    *  para inv. Quem move itens entre as listas (as funções do hangar, abaixo) move a ficha junto. */
   petInfo?: { mods: PetInfo[]; inv: PetInfo[] };
 }
+/** o equipamento de uma nave guardada: os mesmos campos de Save (mods, inv e as fichas dos P.E.T.s) */
+export interface Bay { mods: ModKey[]; inv: ModKey[]; petInfo?: Save['petInfo'] }
 /** um P.E.T. do jogador: experiência (data.ts, PET_LEVELS) e o nome que o jogador deu ('' = sem nome) */
 export interface PetInfo { xp: number; name: string }
 export const PET_NAME = 16;
@@ -165,11 +169,19 @@ export interface Particle { x: number; y: number; vx: number; vy: number; t: num
   /** chamas: para onde aponta quem a soltou (o desenho usa para saber se ela fica à frente ou atrás do casco) */ a?: number }
 export interface FloatText { x: number; y: number; s: string; c: string; t: number }
 
+// ---------- nível das naves ----------
+/** nível (índice em SHIP_XP: 0 = nível 1) para uma experiência */
+export const shipLevelOf = (xp: number) => SHIP_XP.filter(x => xp >= x).length - 1;
+/** nível da nave k (índice: 0 = nível 1) */
+export const shipLevel = (k: ShipKey = save.ship) => shipLevelOf(save.xp[k] ?? 0);
+/** a nave k no nível em que ela está: casco, velocidade, porão e slots de fábrica */
+export const hull = (k: ShipKey = save.ship): ShipLevel => SHIPS[k].levels[shipLevel(k)];
+
 // descarta módulos desconhecidos ou que passam do limite do tipo na nave
-export const trim = (mods: unknown[], ship: ShipKey): ModKey[] => {
+export const trim = (mods: unknown[], slots: Record<ModType, number>): ModKey[] => {
   const n: Record<ModType, number> = {laser: 0, shield: 0, engine: 0, aim: 0, missile: 0, mining: 0, chip: 0, repair: 0, pet: 0};
   return mods.filter((m): m is ModKey =>
-    typeof m === 'string' && Object.hasOwn(MODS, m) && ++n[MODS[m as ModKey].type] <= SHIPS[ship].slots[MODS[m as ModKey].type]);
+    typeof m === 'string' && Object.hasOwn(MODS, m) && ++n[MODS[m as ModKey].type] <= slots[MODS[m as ModKey].type]);
 };
 
 // porão zerado, ou com o que veio de um save (só tipos de minério conhecidos e quantidades válidas)
@@ -183,35 +195,47 @@ function emptyCargo(from?: unknown): Record<OreKey, number> {
 const SAVE_KEY = 'star-fighters-of-zordia', OLD_SAVE_KEY = 'nebula-raiders';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const okQuest = (q: any) => !!q && typeof q.id === 'string' && ['offer', 'active', 'ready', 'done'].includes(q.stage) && Number.isFinite(q.n);
+// Saves de antes das três naves: a nave comprada vira a de ataque, no nível equivalente (Scout 1, Corvette 5, Cruiser
+// 10, Interceptor 14, tier 5 no 20), com o equipamento e o inventário que tinha. Os créditos gastos em naves não voltam.
+const LEGACY: Record<string, number> = {scout: 1, corvette: 5, cruiser: 10, interceptor: 14, northstar: 20, astraeus: 20};
+/** Confere o equipamento de uma nave vindo de fora. Módulos equipados além do que a nave comporta (um save de quando ela
+ *  tinha mais slots daquele tipo) não se perdem: vão para o inventário, e cada P.E.T. leva a ficha junto. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parseBay(s: any, slots: Record<ModType, number>): Bay {
+  const raw: unknown[] = Array.isArray(s?.mods) ? s.mods : [];
+  const mods = trim(raw, slots), left = [...mods];
+  const spare: ModKey[] = [];
+  const px = s?.petInfo && typeof s.petInfo === 'object' ? s.petInfo : {};
+  const xp = (l: unknown, j: number): PetInfo => { const o = Array.isArray(l) && l[j] && typeof l[j] === 'object' ? l[j] : {};
+                                                  return {xp: Number.isFinite(o.xp) && o.xp > 0 ? +o.xp : 0, name: petName(o.name)}; };
+  const modsXp: PetInfo[] = [], spareXp: PetInfo[] = [];
+  let pj = 0;
+  for (const m of raw) if (typeof m === 'string' && Object.hasOwn(MODS, m)) {
+    const i = left.indexOf(m as ModKey), pet = MODS[m as ModKey].type === 'pet';
+    if (i >= 0) { left.splice(i, 1); if (pet) modsXp.push(xp(px.mods, pj)); }
+    else { spare.push(m as ModKey); if (pet) spareXp.push(xp(px.mods, pj)); } // o que trim deixou de fora
+    if (pet) pj++;
+  }
+  const inv: ModKey[] = Array.isArray(s?.inv) ? s.inv.filter((m: unknown) => typeof m === 'string' && Object.hasOwn(MODS, m)) : [];
+  const invXp = [...inv.filter(m => MODS[m].type === 'pet').map((_, j) => xp(px.inv, j)), ...spareXp];
+  return {mods, inv: [...inv, ...spare], ...([...modsXp, ...invXp].some(o => o.xp || o.name) && {petInfo: {mods: modsXp, inv: invXp}})};
+}
 /** Confere um progresso vindo de fora (do navegador ou da conta do piloto) e devolve só o que o jogo conhece;
  *  null se não serve. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function parseSave(s: any): Save | null {
-    if (s && Object.hasOwn(SHIPS, s.ship) && Array.isArray(s.mods) && s.credits >= 0) {
-      // Módulos equipados além do que a nave comporta hoje (um save de quando ela tinha mais slots daquele tipo) não se
-      // perdem: vão para o inventário.
-      const mods = trim(s.mods, s.ship), left = [...mods];
-      const spare: ModKey[] = [];
-      // ficha dos P.E.T.s: acompanha cada um, inclusive os que vão para o inventário
-      const px = s.petInfo && typeof s.petInfo === 'object' ? s.petInfo : {};
-      const xp = (l: unknown, j: number): PetInfo => { const o = Array.isArray(l) && l[j] && typeof l[j] === 'object' ? l[j] : {};
-                                                      return {xp: Number.isFinite(o.xp) && o.xp > 0 ? +o.xp : 0, name: petName(o.name)}; };
-      const modsXp: PetInfo[] = [], spareXp: PetInfo[] = [];
-      let pj = 0;
-      for (const m of s.mods as unknown[]) if (typeof m === 'string' && Object.hasOwn(MODS, m)) {
-        const i = left.indexOf(m as ModKey), pet = MODS[m as ModKey].type === 'pet';
-        if (i >= 0) { left.splice(i, 1); if (pet) modsXp.push(xp(px.mods, pj)); }
-        else { spare.push(m as ModKey); if (pet) spareXp.push(xp(px.mods, pj)); } // o que trim deixou de fora
-        if (pet) pj++;
-      }
-      const inv: ModKey[] = Array.isArray(s.inv) ? s.inv.filter((m: unknown) => typeof m === 'string' && Object.hasOwn(MODS, m)) : [];
-      const invXp = [...inv.filter(m => MODS[m].type === 'pet').map((_, j) => xp(px.inv, j)), ...spareXp];
-      return {credits: +s.credits, ship: s.ship, mods,
-              // save antigo (sem lista de naves): fica com a atual e as mais baratas que ela
-              owned: Array.isArray(s.owned) ? [...new Set<ShipKey>([s.ship, ...s.owned.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(SHIPS, k))])]
-                                            : (Object.keys(SHIPS) as ShipKey[]).filter(k => SHIPS[k].cost <= SHIPS[s.ship as ShipKey].cost),
-              inv: [...inv, ...spare],
-              ...([...modsXp, ...invXp].some(o => o.xp || o.name) && {petInfo: {mods: modsXp, inv: invXp}}),
+    const old = s && (!s.xp || typeof s.xp !== 'object') && Object.hasOwn(LEGACY, s.ship); // save de antes das três naves
+    if (s && (old || Object.hasOwn(SHIPS, s.ship) && s.xp && typeof s.xp === 'object') && Array.isArray(s.mods) && s.credits >= 0) {
+      // a nave do save (old: a de ataque); se ela ainda não foi liberada, o piloto volta para a primeira liberada, e o
+      // equipamento de cada uma fica com ela
+      const want: ShipKey = old ? 'astraeus' : s.ship, ship = SHIPS[want].soon ? FLEET.find(k => !SHIPS[k].soon)! : want;
+      const raw = (k: ShipKey) => k === want ? s : !old && s.docked?.[k] && typeof s.docked[k] === 'object' ? s.docked[k] : undefined;
+      const xp: Partial<Record<ShipKey, number>> = old ? (LEGACY[s.ship] > 1 ? {astraeus: SHIP_XP[LEGACY[s.ship] - 1]} : {})
+        : Object.fromEntries(FLEET.flatMap(k => Number.isFinite(s.xp[k]) && s.xp[k] > 0 ? [[k, +s.xp[k]]] : []));
+      const slotsOf = (k: ShipKey) => SHIPS[k].levels[shipLevelOf(xp[k] ?? 0)].slots;
+      const docked = Object.fromEntries(FLEET.flatMap(k => k !== ship && raw(k) ? [[k, parseBay(raw(k), slotsOf(k))]] : []));
+      return {credits: +s.credits, ship, xp, ...parseBay(raw(ship) ?? {mods: START.mods}, slotsOf(ship)),
+              ...(Object.keys(docked).length && {docked}),
               cargo: emptyCargo(s.cargo),
               ...(s.pos && Object.hasOwn(MAPS, s.pos.map) && [s.pos.x, s.pos.y, s.pos.hp, s.pos.sh].every(Number.isFinite)
                   && {pos: {map: s.pos.map, x: +s.pos.x, y: +s.pos.y, hp: +s.pos.hp, sh: +s.pos.sh}}),
@@ -228,7 +252,7 @@ export function parseSave(s: any): Save | null {
 }
 function load(): Save {
   try { const got = parseSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(OLD_SAVE_KEY) ?? 'null')); if (got) return got; } catch {}
-  return {credits: START.credits, ship: START.ship, owned: [START.ship], mods: [...START.mods], inv: [], cargo: emptyCargo()};
+  return {credits: START.credits, ship: START.ship, xp: {}, mods: [...START.mods], inv: [], cargo: emptyCargo()};
 }
 export const save = load();
 // todo salvamento leva junto onde a nave está e como está (ver Save.pos)
@@ -247,13 +271,13 @@ export const best = (type: ModType): ModKey | undefined => save.mods.filter(m =>
 export const count = (type: ModType) => save.mods.filter(m => MODS[m].type === type).length;
 // atributos da nave atual somados aos módulos equipados
 export function stats(): Stats {
-  const s = SHIPS[save.ship], t: Record<ModType, number> = {laser: 0, shield: 0, engine: 0, aim: 0, missile: 0, mining: 0, chip: 0, repair: 0, pet: 0};
+  const s = hull(), t: Record<ModType, number> = {laser: 0, shield: 0, engine: 0, aim: 0, missile: 0, mining: 0, chip: 0, repair: 0, pet: 0};
   for (const m of save.mods) t[MODS[m].type] += MODS[m].val;
   const chips = save.mods.map(m => MODS[m]).filter(m => m.type === 'chip');
   const multi = chips.filter(m => m.chip === 'multi').reduce((a, m) => a + m.val, 0);
   const boost = 1 + Math.max(0, ...chips.filter(m => m.chip === 'damage').map(m => m.val)) / 100; // o maior vale; não somam
   const color = (type: ModType) => { const k = best(type); return k && MODS[k].color || '#66ccff'; };
-  return {maxHp: s.hp, maxSh: t.shield, dmg: Math.round(t.laser * boost), speed: s.speed + t.engine, acc: Math.min(1, ACCURACY + t.aim / 100), mine: t.mining, cargo: s.cargo, mineLevel: Math.max(0, ...save.mods.map(m => MODS[m].level ?? 0)), multi, boost, repair: save.mods.reduce((a, k) => a + (MODS[k].type !== 'repair' ? 0 : MODS[k].flat ? MODS[k].val / s.hp * 100 : MODS[k].val), 0), slots: s.slots, r: s.r, aura: color('shield'), flame: color('engine')};
+  return {maxHp: s.hp, maxSh: t.shield, dmg: Math.round(t.laser * boost), speed: s.speed + t.engine, acc: Math.min(1, ACCURACY + t.aim / 100), mine: t.mining, cargo: s.cargo, mineLevel: Math.max(0, ...save.mods.map(m => MODS[m].level ?? 0)), multi, boost, repair: save.mods.reduce((a, k) => a + (MODS[k].type !== 'repair' ? 0 : MODS[k].flat ? MODS[k].val / s.hp * 100 : MODS[k].val), 0), slots: s.slots, r: SHIPS[save.ship].r, aura: color('shield'), flame: color('engine')};
 }
 
 /** a nave está na zona segura de uma base? (só lá se compra, vende e equipa; mapa sem base não tem isso) */
@@ -297,6 +321,19 @@ export function petXp(n: number) {
     if (levelOf(o.xp) > was) texts.push({x: p.x, y: p.y - 50 - 18 * j, s: `${o.name || 'P.E.T.' + (l.length > 1 ? ' ' + (j + 1) : '')} subiu para o nível ${levelOf(o.xp) + 1}!`, c: '#8f8', t: 3});
   });
 }
+/** Experiência para a nave em uso (inimigo destruído, missão entregue). Ao subir de nível, avisa: o casco e os slots
+ *  novos já valem na hora (a vida máxima cresce, a atual fica onde estava). */
+export function shipXp(n: number) {
+  if (!(n > 0)) return;
+  const was = shipLevel();
+  save.xp[save.ship] = (save.xp[save.ship] ?? 0) + n;
+  const now = shipLevel();
+  // o aviso fica acima dos avisos dos P.E.T.s (petXp: um por P.E.T., de 18 em 18 a partir de 50)
+  if (now > was) texts.push({x: p.x, y: p.y - 50 - 18 * save.mods.filter(isPet).length - 10, s: `${SHIPS[save.ship].name} subiu para o nível ${now + 1}!`, c: '#6ef', t: 3.5});
+}
+/** Experiência de um inimigo destruído (foe) ou de uma missão entregue: para a nave em uso e para os P.E.T.s equipados.
+ *  Inimigo fraco para o nível da nave rende menos a ela (data.ts, WEAK_XP); os P.E.T.s ganham tudo. */
+export function earnXp(n: number, foe?: EnemyDef) { shipXp(Math.round(n * (foe ? xpShare(foe, shipLevel() + 1) : 1))); petXp(n); }
 // tirar e pôr um item numa lista, levando a ficha junto quando é um P.E.T.
 function take(from: From, i: number) {
   const k = save[from][i], o = isPet(k) ? save.petInfo?.[from].splice(nth(from, i), 1)[0] ?? blank() : blank();
@@ -312,7 +349,7 @@ export const rocks: Rock[] = [], drops: Drop[] = [], strikes: Strike[] = [], npc
 export function adopt(raw: unknown) {
   const got = parseSave(raw);
   if (!got) return false;
-  delete save.pos; delete save.boss; delete save.quest; delete save.side; delete save.ops; delete save.paid; delete save.seen; // o que o progresso novo não trouxer não pode sobrar do antigo
+  delete save.pos; delete save.docked; delete save.boss; delete save.quest; delete save.side; delete save.ops; delete save.paid; delete save.seen; // o que o progresso novo não trouxer não pode sobrar do antigo
   Object.assign(save, got);
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} // sem passar por store(): a posição é a do progresso, não a de agora
   const st = stats(); p.hp = st.maxHp; p.sh = st.maxSh; // quem chama segue com resume() (sim.ts), que põe a nave onde ela estava
@@ -326,7 +363,7 @@ export const enemies: Enemy[] = [], shots: Shot[] = [], texts: FloatText[] = [],
 // Toda operação devolve false, sem mudar nada, quando não é permitida. Nenhuma é permitida fora da zona segura de uma
 // base (atBase): a regra mora aqui, e a tela (hangar.ts) só a consulta para desligar botões e dizer o motivo.
 const settle = () => { const st = stats(); p.hp = Math.min(p.hp, st.maxHp); p.sh = Math.min(p.sh, st.maxSh); persist(); };
-export const freeSlot = (type: ModType) => count(type) < SHIPS[save.ship].slots[type];
+export const freeSlot = (type: ModType) => count(type) < hull().slots[type];
 /** avisados a cada módulo comprado (as missões usam, para objetivos do tipo "compre um laser") */
 export const onBought: ((k: ModKey) => void)[] = [];
 const bought = (k: ModKey) => { for (const f of onBought) f(k); };
@@ -371,18 +408,18 @@ export function autoEquip() {
   settle();
   return save.mods.join() !== was;
 }
-/** passa a usar outra nave do hangar; os módulos da nave que estava em uso vão todos para o inventário */
+/** Passa a usar outra nave. Cada nave tem o seu equipamento: o da nave que estava em uso fica guardado com ela, e a
+ *  nova vem com o dela (na primeira vez, com o kit inicial). Só na base. */
 export function useShip(k: ShipKey) {
-  if (!atBase() || k === save.ship || !save.owned.includes(k)) return false;
-  while (save.mods.length) { const it = take('mods', 0); put('inv', it.k, it.o); }
-  save.ship = k; settle();
+  if (!atBase() || k === save.ship || !Object.hasOwn(SHIPS, k) || SHIPS[k].soon) return false;
+  const bay = save.docked?.[k] ?? {mods: [...START.mods], inv: []};
+  (save.docked ??= {})[save.ship] = {mods: save.mods, inv: save.inv, ...(save.petInfo && {petInfo: save.petInfo})};
+  delete save.docked[k];
+  save.ship = k; save.mods = bay.mods; save.inv = bay.inv;
+  if (bay.petInfo) save.petInfo = bay.petInfo; else delete save.petInfo;
+  const st = stats(); p.hp = st.maxHp; p.sh = st.maxSh; // sai da base com a outra nave inteira
+  persist();
   return true;
-}
-/** compra uma nave que o jogador ainda não tem e já passa a usá-la (as outras continuam no hangar) */
-export function buyShip(k: ShipKey) {
-  if (!atBase() || SHIPS[k].soon || save.owned.includes(k) || save.credits < SHIPS[k].cost) return false;
-  save.credits -= SHIPS[k].cost; save.owned.push(k);
-  return useShip(k);
 }
 
 // ---------- carga ----------

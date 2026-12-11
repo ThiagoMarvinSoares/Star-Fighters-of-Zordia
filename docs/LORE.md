@@ -186,8 +186,9 @@ A progressão representa a evolução de um piloto iniciante até se tornar um d
 | Comandante Augusto | retrato `public/characters/huedro.jpg`; chamado de Huedro pelos próximos | `NAMES`, `FACES` |
 | Fabrício | retrato `public/characters/fabricio.jpg` | `NAMES`, `FACES` |
 | Robôs de reparo | drones que consertam o casco fora da base, com a nave parada | `MODS` R0 a R3 |
-| Northstar | nave do jogador de tier 5, depois da Interceptor: a versão equilibrada (números provisórios) | `SHIPS.northstar` |
-| Astraeus | a variante de ataque da Northstar, pelo mesmo preço: asas em meia-lua, mais lasers e mais velocidade, menos vida e menos porão (números provisórios) | `SHIPS.astraeus`, `public/models/ships/astraeus.glb` |
+| Astraeus | a nave de ataque do piloto, uma das três (cada uma com o seu nível, de 1 a 20, e o seu equipamento; por enquanto só ela está liberada): asas em meia-lua; só ela leva chip e mira | `SHIPS.astraeus`, `public/models/ships/astraeus.glb` |
+| Cruiser | a nave de defesa do piloto: muito casco e escudo, pouco fogo (números provisórios; ainda não liberada) | `SHIPS.cruiser`, `public/models/ships/cruiser.glb` |
+| Northstar | a nave de mineração do piloto: porão grande e mais mineradores (números provisórios; ainda não liberada) | `SHIPS.northstar`, `public/models/ships/northstar.glb` |
 | Cruzador UNSA | um NPC enorme (mais de quatro vezes a estação): não luta nem se compra; ainda sem história nem lugar no mapa | `NPCS.unsa`, `public/models/ships/unsa.glb` |
 | A Poliveira | ainda sem história escrita (perguntar ao autor). O setor dela fica atrás de um portal no fundo das Rotas Silenciosas (8600, 4300): por enquanto só tem **Ferrões**, os lacaios básicos (nave fina e comprida, de casco escuro; mais fortes que o Dreadnought Prime), com nome e fundo provisórios ("Setor Desconhecido"). A **Fúria**, a nave dela (casco em losango com asas soltas flutuando em volta), aparece por enquanto só num evento do setor dela: ao entrar, o Fabrício capta um sinal estranho, que cresce para o canto inferior direito; chegando perto, ela sai de lá com uma buzina grave e caça o piloto, que precisa sair do setor pelo portal (`HAPPENINGS.furia`). Para os personagens, ainda é um contato desconhecido | `MAPS.poliveira`, `FERRAO`, `FURIA`, `public/models/ships/furia.glb` e `ferrao.glb` |
 
